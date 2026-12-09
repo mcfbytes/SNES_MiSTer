@@ -358,9 +358,14 @@ reg        PAL;
 reg  [7:0] rom_type;
 reg [23:0] rom_mask, ram_mask;
 reg  [3:0] ram_size;
+`ifdef MISTER_DE25
+reg       rom_region = 0;
+`endif
 always @(posedge clk_sys) begin
 	reg [3:0] rom_size;
+`ifndef MISTER_DE25
 	reg       rom_region = 0;
+`endif
 
 	if (cart_download) begin
 		if(ioctl_wr) begin
@@ -413,10 +418,17 @@ end
 
 reg osd_btn = 0;
 reg status0_fall = 0;
+`ifdef MISTER_DE25
+integer timeout = 0;
+reg     has_bootrom = 0;
+reg     last_rst = 0;
+`endif
 always @(posedge clk_sys) begin
+`ifndef MISTER_DE25
 	integer timeout = 0;
 	reg     has_bootrom = 0;
 	reg     last_rst = 0;
+`endif
 	reg     old_status0;
 
 	if (RESET) last_rst <= 0;
@@ -1222,8 +1234,14 @@ wire bk_save    = status[13] | (bk_pending & OSD_STATUS && status[23]);
 reg  bk_loading = 0;
 reg  bk_state   = 0;
 wire [31:0] sd_lba_end = rom_type[7:4] == 4'h2 && rom_type[3] ? {ram_mask[23:9],1'b1} : ram_mask[23:9];//For Sufami with B cart, it's double size
+`ifdef MISTER_DE25
+reg old_load = 0, old_save = 0, old_clearing = 0;
+reg old_ack;
+`endif
 always @(posedge clk_sys) begin
+`ifndef MISTER_DE25
 	reg old_load = 0, old_save = 0, old_ack, old_clearing = 0;
+`endif
 
 	old_load <= bk_load & bk_ena;
 	old_save <= bk_save & bk_ena;

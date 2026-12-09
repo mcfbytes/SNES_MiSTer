@@ -277,3 +277,9 @@ and their bench cases came with T08's commit (shared files). `SNES.sv` does not 
 
 Open: the half-cycle paths into F6/F7 are timed for the first time on the DE25 (T13's sdc); F6's two-clock read
 (write on `CLK`, read on `not CLK`) relies on Quartus timing it as a simple dual-port M20K with two clocks (INFERRED).
+
+## T11 legality pass (2026-12-08)
+
+- Warning 16754 sites moved to module scope under `MISTER_DE25` (DE10 text kept under `ifndef`): `SNES.sv` rom_region, timeout, has_bootrom, last_rst, old_load/old_save/old_clearing (old_ack has no initial value, kept as a plain module reg), `rtl/hps_ext.v` cd_req and the five `*_old` regs, `rtl/savestate_ui.sv` alt. `timeout` (SNES.sv) was not in the spec's list but lint flagged it. `rtl/sdram.sv` was already clean (T04).
+- Left for T12: `SNES.sv:105-106` (pald, pald2, state) go with the `pll_cfg` block; `lint-a5.sh --strict` still reports exactly those two. `snes_de10_same.sh` fails on `SNES.sv` at the port list (token 114: LED_USER vs the framework's emu ports), identical at HEAD; T12 owns it. hps_ext.v, savestate_ui.sv, main.v, sdram.sv pass.
+- Checked T07-T10 products: strict lint reports nothing for de25/ files or the qip list; nets-before-use is covered by the lint file list (78 files). No iverilog/verilator on the host; the equivalence script ran in image de25-tb-iv:diffutils.

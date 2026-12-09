@@ -57,9 +57,14 @@ reg [15:0] io_dout;
 reg        dout_en = 0;
 reg  [9:0] byte_cnt;
 
+`ifdef MISTER_DE25
+reg  [7:0] cd_req = 0;
+`endif
 always@(posedge clk_sys) begin
 	reg [15:0] cmd;
+`ifndef MISTER_DE25
 	reg  [7:0] cd_req = 0;
+`endif
 
 	cd_get <= 0;
 	if(cd_put) cd_req <= cd_req + 1'd1;
@@ -107,12 +112,21 @@ reg [47:0] cd_in;
 reg [47:0] cd_out;
 reg cd_put, cd_get;
 
+`ifdef MISTER_DE25
+reg reset_old = 0;
+reg msu_audio_req_old = 0;
+reg msu_audio_seek_old = 0;
+reg msu_track_request_old = 0;
+reg msu_audio_download_old = 0;
+`endif
 always @(posedge clk_sys) begin
+`ifndef MISTER_DE25
 	reg reset_old = 0;
 	reg msu_audio_req_old = 0;
 	reg msu_audio_seek_old = 0;
 	reg msu_track_request_old = 0;
 	reg msu_audio_download_old = 0;
+`endif
 
 	cd_put <= 0;
 

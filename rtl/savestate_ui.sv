@@ -37,9 +37,14 @@ assign selected_slot = ss_base;
 
 wire pressed = ps2_key[9];
 
+`ifdef MISTER_DE25
+reg alt = 0;
+`endif
 always @(posedge clk) begin
 	reg old_state;
+`ifndef MISTER_DE25
 	reg alt = 0;
+`endif
 	reg [1:0] old_st;
 
 	old_state <= ps2_key[10];
