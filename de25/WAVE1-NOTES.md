@@ -409,3 +409,52 @@ README of the board steps (phases 10 minutes each, outward builds, the pass rule
 Not done: no board run (the owner's), so no L, U or chosen phase; the up-to-four outward builds wait for the
 board's results. Deviation: MemTest's `de25/tools/build.sh` has no build-slot lock; each build ran inside
 `/mnt/source/de25-bench/snes-slot-build.sh`, which takes the same flock slots (DE25_BUILD_SLOTS default 2).
+
+## 2026-12-08 Wave-1 review and summary
+
+Reviewed: every commit after 67ba519 (bd83fb3 .. 98e615c), MemTest `de25-memtest-snesctl` fad0bdf. Fixes: fd40eea.
+
+**Re-run here, all PASS** (oss-cad-suite; Intel models from the 26.3 image, not committed):
+- `snes_de10_same.sh` 39 checks after the fixes (27 before); `lint-a5.sh --strict --allow-missing` PASS.
+- `snes_sdram.sh`: (b) 13,861,156 clk_mem edges, 0 differences; (d) tRRD 18,820 pairs at 11.64 ns, 252,868 of 252,868
+  auto-precharges before tRAS without lockout; (e)-(g) 0 differences, late ch1 and S-A2 tRRD 0.
+- `snes_ram.sh` 25 sites, 20 cases, 0 mismatches; `snes_ram_ghdl.sh` DE10 netlists differ by `CLK2X` only.
+- `snes_mf.sh` (10^6 a case, DE10 netlists too): 0 mismatches. `snes_xing.sh`: port identical over 791,986 clk_mem;
+  SA-1 3,672 and S-CPU 3,600 stale latches with dout0 2 clk_mem late, none at 1.
+- `snes_fio.sh` 8 of 8 (shortest REFRESH -> ACTIVE 139.68 ns), before and after the fixes.
+- MemTest `snesctl-tester/run_all.sh`: clean at 180, 208, 225, 270 degrees; every injected fault flagged; trrd
+  fails B only and late ch1 clears it.
+
+**Defects fixed (fd40eea), all under `MISTER_DE25`.** Found with slang 10 (oss-cad-suite), which the wave did not run.
+- 93 nets that a port list connects before the DE10 text declares them (87 in `SNES.sv`: `ROM_ADDR`, `BSRAM_Q`,
+  the video, joypad, MSU and savestate nets; 6 `SS_*` in `rtl/main.v`). Quartus Prime Pro makes each a 1-bit
+  implicit net (16746, `docs/DE25.md` site N). Now declared above the first instance; `raw_serial` too.
+- Procedural writes to nets (Quartus Prime Pro refuses them, site J): `SNES.sv`'s SNAC `always_comb` (USER_OUT,
+  JOY1_DI, JOY2_DI, JOY2_P6_DI) becomes its no-SNAC branch as assigns; `reg` for `cheatcodes.sv` genie_ovr,
+  genie_data, dup_index, found_dup, `lightgun.sv` PORT_P6, `savestates.sv` rom_addr, `MSU.sv` track_request.
+- `rtl/main.v` connects VHDL ports named `do`, a SystemVerilog keyword, and the qsf reads `.v` as SystemVerilog-2005:
+  `files_de25.qip` gives it `-hdl_version VERILOG_2001`, as the DE10 reads it (main.v has no SV syntax). Unproven until
+  fit 1; fallback `.\do (DO)` under `MISTER_DE25`.
+- `tb/de25/snes_fio.sh` follows the moved declarations; it and `snes_sdram.sh` are now executable; sdc and qsf
+  comment blocks cut to two lines.
+
+**Open, for the owner before fit 1.**
+1. **RAM form F2/F3/F4 with old data (`snes_a5_tdp` `OLD=1`) is not a legal M20K shape as written (INFERRED).** Its
+   deferred writes go to `pa_addr`/`pb_addr` while the same ports read `addr_a`/`addr_b`: four addresses on one array.
+   The framework and PSX use one address per port. Quartus Pro will most likely build it from registers (Info
+   276007) or fail. Sites: BSRAM (128 M20K), OAM, DSP REGRAM, BRR_BUF, DSPn DATA_RAML/H. Not changed here: the choice
+   needs a synthesis run. Options: `OLD=0` (the DE10 megafunctions' own DONT_CARE) for BSRAM and REGRAM, where T08
+   shows the collision is harmless; a read-then-write TDP on the 2x clock for the other sites.
+2. `rtl/CPU.vhd:569` (`case` without `others`): GHDL refuses it; whether Quartus Pro takes it is unknown. Appendix C
+   allows no further DE10 VHDL edit, so a refusal at fit 1 needs the owner (one netlist-neutral line).
+3. 16749 forward references (expressions, parameters) remain, as in NES's and PSX's fits.
+4. Carried from the task notes: tRRD 0.36 ns short of the sheet; tRAS lockout unknown; no EMRS; a REFRESH can fall
+   inside tRP after a paired WRAM write; S-A2's spacing rule fails (SA-1, GSU), so R14's remedy is S-B or S-A';
+   CX4 with WS1 < 2 unresolved; `ram_init_file` from a generic, F6's two-clock read and the sdc's names wait for fit 1.
+5. Search for the forbidden names: `rtl/chip/GSU/GSU.vhd:852` "--Resisters" is upstream DE10 text (c61bfd4), left.
+
+**Done:** T00-T05, T07-T14a; T06 builds (7). **Failed:** none. **Owed:** T06 board run, T15 onward.
+**Builds needing approval:** T06's outward phases (up to 4, after the board run); T15 fit 1 (1, a second seed if
+timing misses); T15b (1-2, only if fit 1 fails); T16 0-3, T17 1, T18 1, T19 2-3, T20 1, T21 1.
+**Board runs owed:** T06 (`/mnt/source/de25-bench/snes-sweep/README.md`): the seven rbfs, 10 minutes each, L and U,
+the warm soak; then T16-T21 per 7.2.
