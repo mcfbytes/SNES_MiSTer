@@ -68,6 +68,21 @@ wire clock_locked;
 wire clk_mem;
 wire clk_sys;
 
+`ifdef MISTER_DE25
+// de25/core_mhz: clk_mem, CLK_VIDEO (also CX4's 2x RAM clock) at 0 ps, clk_sys, and clk_mem at the SDRAM_CLK phase.
+// No pll_cfg: the DE25's IOPLL has no run-time retune (de25/SPEC.md 3.3).
+wire clk_ph;
+pll pll
+(
+	.refclk(CLK_50M),
+	.rst(0),
+	.outclk_0(clk_mem),
+	.outclk_1(CLK_VIDEO),
+	.outclk_2(clk_sys),
+	.outclk_3(clk_ph),
+	.locked(clock_locked)
+);
+`else
 pll pll
 (
 	.refclk(CLK_50M),
@@ -132,6 +147,7 @@ always @(posedge CLK_50M) begin
 		endcase
 	end
 end
+`endif
 
 wire reset = RESET | buttons[1] | status[0] | cart_download | spc_download | bk_loading | clearing_ram | msu_data_download;
 
@@ -145,7 +161,11 @@ wire reset = RESET | buttons[1] | status[0] | cart_download | spc_download | bk_
 
 `include "build_id.v"
 parameter CONF_STR = {
+`ifdef MISTER_DE25
+	"SNES;", `SYS_LW_CAPS "SS3F800000:100000;",
+`else
 	"SNES;SS3F800000:100000,UART31250,MIDI;",
+`endif
 	"FS1,SFCSMCBINBS ;",
 	"FS4,SPC;",
 	"-;",
@@ -182,10 +202,14 @@ parameter CONF_STR = {
 	"P2,Input Options;",
 	"P2-;",
 	"P2O7,Swap Joysticks,No,Yes;",
+`ifndef MISTER_DE25
 	"P2O8,SNAC,No,Yes;",
+`endif
 	"P2O[53],State Ld/Sv,Start+Up/Down,Up/Down;",
 	"P2-;",
+`ifndef MISTER_DE25
 	"P2oB,Miracle Piano,No,Yes;",
+`endif
 	"P2OH,Multitap,Disabled,Port2;",
 	"P2O56,Mouse,None,Port1,Port2;",
 	"P2-;",
@@ -276,7 +300,11 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.joystick_2(joy2),
 	.joystick_3(joy3),
 	.joystick_4(joy4),
+`ifdef MISTER_DE25
+	.joystick_0_rumble(joystick1_rumble),
+`else
 	.joystick_0_rumble(status[8] ? 16'h0000 : joystick1_rumble), 
+`endif
 	.ps2_mouse(ps2_mouse),
 	.ps2_key(ps2_key),
 
@@ -470,6 +498,9 @@ main main
 
 	.MCLK(clk_sys), // 21.47727 / 21.28137
 	.ACLK(clk_sys),
+`ifdef MISTER_DE25
+	.CLK2X(CLK_VIDEO),
+`endif
 
 	.GSU_ACTIVE(GSU_ACTIVE),
 	.GSU_TURBO(GSU_TURBO),
@@ -779,6 +810,12 @@ always @(posedge clk_sys)
 	READ_PULSE <= SNES_SYSCLKR_CE;
 
 wire [15:0] sdr_dout1, sdr_sni_dout;
+`ifdef MISTER_DE25
+// locked is asynchronous to clk_mem: two flops before the controller's init (false path to flop 0)
+reg [1:0] sdram_init_sr = 2'b11;
+always @(posedge clk_mem) sdram_init_sr <= {sdram_init_sr[0], !clock_locked};
+wire sdram_init = sdram_init_sr[1];
+`endif
 sdram sdram
 (
 	.SDRAM_CLK(SDRAM_CLK),
@@ -793,7 +830,12 @@ sdram sdram
 	.SDRAM_nCAS(SDRAM_nCAS),
 	.SDRAM_CKE(SDRAM_CKE),
 
+`ifdef MISTER_DE25
+	.init(sdram_init),
+	.clk_ph(clk_ph),
+`else
 	.init(0), //~clock_locked),
+`endif
 	.clk(clk_mem),
 	
 	.addr0(sdram_download_en ? sdram_download_addr : ROM_ADDR),
@@ -990,7 +1032,11 @@ video_mixer #(.LINE_LENGTH(520), .GAMMA(1)) video_mixer
 
 assign {UART_RTS, UART_DTR} = 1;
 
+`ifdef MISTER_DE25
+wire piano = 1'b0; // no UART on this board
+`else
 wire piano = status[43] & (uart_mode == 3);
+`endif
 reg last_piano = 1'b0;
 always @(posedge clk_sys) last_piano <= piano;
 reg piano_tdata_i;
@@ -1034,7 +1080,11 @@ miraclepiano miracle(
 wire [63:0] SNI_JOY;
 sni sni(
 	.clk(clk_sys),
+`ifdef MISTER_DE25
+	.reset(1'b1),
+`else
 	.reset(reset || uart_mode != 6),
+`endif
 	.vblank(VBlank),
 
 	.sdram_addr(SDRAM_SNI_ADDR),
@@ -1153,7 +1203,11 @@ lightgun lightgun
 // 5  IN    P1D0        RX-
 // 6  IN    P2D0        TX+
 
+`ifdef MISTER_DE25
+wire raw_serial = 1'b0; // no SNAC: USER_IN is tied idle
+`else
 wire raw_serial = status[8];
+`endif
 reg snac_p2 = 0;
 
 assign USER_OUT[2] = 1'b1;
@@ -1449,6 +1503,11 @@ ddram ddram
 	.DDRAM_WE(DDRAM_WE),
 
 	.cache_rst(~RESET_N),
+`ifdef MISTER_DE25
+	.wraddr(0),
+	.din(0),
+	.we_req(0),
+`endif
 
 	.rdaddr({11'b0011_1111_10, ss_ddr_addr[21:3]}), // Save states at $3F80.0000
 	.dout(ss_ddr_dout),

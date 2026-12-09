@@ -28,7 +28,8 @@
 // The core counts an overrun when an ioctl_wr arrives while a wait it owes is still pending or up.
 // In the plain runs a gold twin, lw_lane as frozen in tb/golden/, takes lw_lane's inputs, and every output of the
 // two is compared on every edge: the players' compare stays against the frozen LW player when lw_lane changes.
-// Macros: FIO_TB_GAP (4), FIO_TB_WIDE (1), FIO_TB_SYS_HP_PS (14762: 33.8688 MHz).
+// Macros: FIO_TB_GAP (4), FIO_TB_WIDE (1), FIO_TB_SYS_HP_PS (14762: 33.8688 MHz). FIO_TB_SNES: both cores are
+// tb/de25/snes_fio_core.sv (SNES.sv's download path, rtl/sdram.sv and its chip model; run by tb/de25/snes_fio.sh).
 
 `timescale 1ns/1ps
 `default_nettype none
@@ -144,7 +145,12 @@ reg         out_q = 0;
 reg  [31:0] w_hold = 0;
 reg         h_hold = 0;
 wire        a_go, rest_b;
+`ifdef FIO_TB_SNES
+integer     ent_lim = 32'h7FFF_FFFF;            // entries released so far: the gaps between frames
+wire        w_v  = (!out_q || a_go) && ent_i < ent_n && ent_i < ent_lim;
+`else
 wire        w_v  = (!out_q || a_go) && ent_i < ent_n;
+`endif
 wire [31:0] w_d  = w_v ? ent_d[ent_i] : w_hold;
 wire        w_hd = w_v ? ent_h[ent_i] : h_hold;
 always @(posedge clk_sys) begin
@@ -218,14 +224,25 @@ hps_io #(.CONF_STR("FIO;;"), .WIDE(WIDE)) io_b
 );
 
 wire [15:0] dx_a = do_a, dx_b = do_b;
+`ifdef FIO_TB_SNES
+snes_fio_core #(.SYS_HP(SYS_HP), .SEED(1)) core_a(.p_clk(clk_sys), .p_dl(dl_a), .p_idx(ix_a), .p_wr(wr_a),
+	.p_addr(ad_a), .p_dout(dx_a), .wait_o(wait_a), .busy(busy_a));
+snes_fio_core #(.SYS_HP(SYS_HP), .SEED(2)) core_b(.p_clk(clk_sys), .p_dl(dl_b), .p_idx(ix_b), .p_wr(wr_b),
+	.p_addr(ad_b), .p_dout(dx_b), .wait_o(wait_b), .busy(busy_b));
+`else
 fio_core core_a(.clk(clk_sys), .wr(wr_a), .addr(ad_a), .dout(dx_a), .wait_o(wait_a), .busy(busy_a));
 fio_core core_b(.clk(clk_sys), .wr(wr_b), .addr(ad_b), .dout(dx_b), .wait_o(wait_b), .busy(busy_b));
+`endif
 
 //////////////////////////  the per-frame traces  ///////////////////////////
 
 // Each frame's trace folds into a hash of every edge's vector, in order, and its length in edges; the first
 // FIRSTC edges of each frame are also kept, to print where two differ.
+`ifdef FIO_TB_SNES
+localparam integer MAXF = 2048, FIRSTC = 64;
+`else
 localparam integer MAXF = 256, FIRSTC = 64;
+`endif
 localparam [63:0] HP = 64'h0000_0100_0000_01B3;
 reg  [63:0] hs_a [0:MAXF-1];
 reg  [63:0] hs_b [0:MAXF-1];
@@ -365,6 +382,10 @@ task play_window(input string what);
 		end
 		// stack A's stores: BEGIN {sel 1, op}, the WORDs, END
 		for (k = 0; k < nf; k = k + 1) begin
+`ifdef FIO_TB_SNES
+			// the SNES windows outgrow the lane's store: stay four frames ahead of its player
+			while (k >= 4 && u_lane.played - p0 < k - 4) @(posedge clk);
+`endif
 			wstore(12'h000, {14'd0, 2'd1, lw[fs[k]]});
 			for (j = fs[k] + 1; j < fs[k + 1]; j = j + 1) wstore(12'h004, {16'd0, lw[j]});
 			wstore(12'h008, 32'd0);
@@ -402,6 +423,124 @@ task holds(input integer kind, input integer hmin, input integer hmax);
 	end
 endtask
 
+`ifdef FIO_TB_SNES
+// Stack B's frames released one at a time, frame k after frame k-1 has ended and a gap of 0, 40-90 or 200 clk_sys
+// (the download path's idle refresh comes after 64); stack A's lane plays its frames back to back.
+task snes_gaps(input integer e0, input integer f0);
+	integer k, e, d, r;
+	begin
+		e = e0;
+		for (k = 0; k < nf; k = k + 1) begin
+			while (fb - f0 < k) @(posedge clk_sys);
+			r = $random(seed) & 32'h7FFF_FFFF;
+			d = (r % 4 == 0) ? 0 : (r % 4 == 3 && (r >> 2) % 8 == 0) ? 200 : 40 + (r >> 5) % 51;
+			repeat (d) @(posedge clk_sys);
+			e = e + 1 + (fs[k + 1] - fs[k] + 1) / 2;
+			ent_lim = e;
+		end
+		ent_lim = 32'h7FFF_FFFF;
+	end
+endtask
+
+task play_snes(input string what);
+	integer e0, f0;
+	begin
+		e0 = ent_n; f0 = fb; ent_lim = e0;
+		fork
+			play_window(what);
+			snes_gaps(e0, f0);
+		join
+	end
+endtask
+
+// every word of the last window in the chip at the address the download path gives it, on both stacks
+task snes_mem(input string what, input integer w0a, input integer w0b);
+	integer j, bad;
+	reg [23:0] a;
+	begin
+		bad = 0;
+		for (j = 0; j < nd; j = j + 1) begin
+			a = (ix_b[5:0] == 6'h00 && ix_b[7:6] == 2'd1) ? {8'hFF, core_b.lg_a[w0b + j][15:0]} :
+			    core_b.lg_a[w0b + j] - 27'd512;
+			if (core_b.word_at(a) !== core_b.lg_d[w0b + j]) begin
+				if (bad < 4) $display("   %s: mailbox word %0d at %h: chip %h, written %h", what, j, a,
+				                      core_b.word_at(a), core_b.lg_d[w0b + j]);
+				bad = bad + 1;
+			end
+			a = (ix_a[5:0] == 6'h00 && ix_a[7:6] == 2'd1) ? {8'hFF, core_a.lg_a[w0a + j][15:0]} :
+			    core_a.lg_a[w0a + j] - 27'd512;
+			if (core_a.word_at(a) !== core_a.lg_d[w0a + j]) begin
+				if (bad < 4) $display("   %s: lane word %0d at %h: chip %h, written %h", what, j, a,
+				                      core_a.word_at(a), core_a.lg_d[w0a + j]);
+				bad = bad + 1;
+			end
+		end
+		check({what, ": words in the chip as written (mailbox and lane), none lost"}, bad, 0);
+	end
+endtask
+
+integer wa, wb, nd1;
+initial begin
+	if ($value$plusargs("lw_seed=%d", seed)) ;
+	$display("fio_tb (SNES): seed %0d, GAP %0d, WIDE %0d, clk_sys half period %0.3f ns", seed, GAP, WIDE, SYS_HP);
+	holds(0, 0, 0); c_dly = 1;
+	repeat (20) @(posedge clk);
+	open_link;
+	repeat (2000) @(posedge clk_sys);
+	check("SDRAM init done (both)", {core_a.sdram.init_done, core_b.sdram.init_done}, 2'b11);
+
+	$display("-- S1: a cart download (index 1), aux address, 120 bursts of 1-60 words, gaps around the idle refresh");
+	wa = core_a.n; wb = core_b.n;
+	make_window(16'h0001, 0, 1, 120, 1, 60);
+	play_snes("S1 cart");
+	snes_mem("S1 cart", wa, wb);
+	nd1 = nd;
+	$display("-- S1: the WRAM clear after it (2^18 fills on ch1), then the cart words again");
+	while (core_a.clearing_ram || core_b.clearing_ram) @(posedge clk_sys);
+	repeat (20) @(posedge clk_sys);
+	snes_mem("S1 after the clear", wa, wb);
+
+	$display("-- S2: a savestate handler download (index 0x40), no refresh cadence, 40 bursts of 1-60 words");
+	wa = core_a.n; wb = core_b.n;
+	make_window(16'h0040, 0, 1, 40, 1, 60);
+	play_snes("S2 ssbin");
+	snes_mem("S2 ssbin", wa, wb);
+
+	$display("-- S3: a cart download (index 0), info frame, 200 bursts of 1-30 words");
+	wa = core_a.n; wb = core_b.n;
+	make_window(16'h0000, 1, 1, 200, 1, 30);
+	play_snes("S3 cart");
+	snes_mem("S3 cart", wa, wb);
+
+	$display("-- the chip: no command-timing violation; REFRESH to ACTIVE and to REFRESH never under tRFC (80 ns)");
+	core_a.chip.report("lane");
+	core_b.chip.report("mailbox");
+	$display("   REFRESH: lane %0d (%0d while downloading), mailbox %0d (%0d); shortest REFRESH->ACTIVE %0.3f / %0.3f ns, REFRESH->REFRESH %0.3f / %0.3f ns",
+	         core_a.n_ref, core_a.n_ref_dl, core_b.n_ref, core_b.n_ref_dl, core_a.min_ra, core_b.min_ra,
+	         core_a.min_rr, core_b.min_rr);
+	$display("   download path: writes issued lane %0d mailbox %0d; idle refreshes lane %0d mailbox %0d; writes held over one lane %0d mailbox %0d",
+	         core_a.n_dlwr, core_b.n_dlwr, core_a.n_idle_rfs, core_b.n_idle_rfs, core_a.n_pend, core_b.n_pend);
+	check("chip, lane: tRCD tRP tRC tRFC violations", core_a.chip.v_trcd + core_a.chip.v_trp + core_a.chip.v_trc + core_a.chip.v_trfc, 0);
+	check("chip, mailbox: tRCD tRP tRC tRFC violations", core_b.chip.v_trcd + core_b.chip.v_trp + core_b.chip.v_trc + core_b.chip.v_trfc, 0);
+	check("chip, lane: commands to a closed or open bank, refresh with a bank open", core_a.chip.v_noact + core_a.chip.v_actopen + core_a.chip.v_refopen, 0);
+	check("chip, mailbox: commands to a closed or open bank, refresh with a bank open", core_b.chip.v_noact + core_b.chip.v_actopen + core_b.chip.v_refopen, 0);
+	check("REFRESH -> ACTIVE >= 80 ns (lane, mailbox)", {core_a.min_ra >= 80.0, core_b.min_ra >= 80.0}, 2'b11);
+	check("REFRESH -> REFRESH >= 80 ns (lane, mailbox)", {core_a.min_rr >= 80.0, core_b.min_rr >= 80.0}, 2'b11);
+	check("refreshes while downloading (mailbox)", core_b.n_ref_dl > 1000, 1);
+	check("idle refreshes reached (mailbox)", core_b.n_idle_rfs > 10, 1);
+	check("writes held over an idle refresh reached (mailbox)", core_b.n_pend > 0, 1);
+	check("download writes issued = words (mailbox)", core_b.n_dlwr, core_b.n);
+	check("frames compared", fa > 300, 1);
+	check("frames recorded within MAXF", fa <= MAXF, 1);
+`ifndef LW_TB_CDC
+	check("the twin: edges compared", tw_edges > 1000, 1);
+	check("the twin: edges where an output differs", tw_bad, 0);
+`endif
+	if (fails == 0) $display("PASSED: %0d checks, 0 failures", checks);
+	else $display("FAILED: %0d checks, %0d failures", checks, fails);
+	$finish;
+end
+`else
 integer ov0;
 initial begin
 	if ($value$plusargs("lw_seed=%d", seed)) ;
@@ -450,6 +589,7 @@ initial begin
 	else $display("FAILED: %0d checks, %0d failures", checks, fails);
 	$finish;
 end
+`endif
 
 initial begin #400_000_000; $display("FAILED: timeout"); $finish; end
 

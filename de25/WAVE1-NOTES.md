@@ -313,3 +313,53 @@ Deviations:
 
 Open: no EMRS is tried (T04's finding stands). D's 16 s pause makes a loop about 24 s; A-C get about 40 % of a
 10-minute run.
+
+## 2026-12-08 T12
+
+`SNES.sv` under `MISTER_DE25` (DE10 text under `` `ifndef ``/`` `else ``): `pll` with four outputs (`outclk_3` =
+`clk_ph`) and no `pll_cfg`; `sdram` `.clk_ph(clk_ph)` and `.init(sdram_init)` (`sdram_init_sr`, two `clk_mem` flops
+on `!clock_locked`, as NES); `main` `.CLK2X(CLK_VIDEO)`; `CONF_STR` field 1 `"SNES;", `SYS_LW_CAPS
+"SS3F800000:100000;"` (no `UART31250,MIDI`), the `P2O8` SNAC and `P2oB` Miracle Piano lines left out; `raw_serial`
+(status[8]) and `piano` (status[43]) tied 0, the rumble mute on status[8] dropped; `sni` held in reset; `ddram`'s
+unused write channel (`wraddr`, `din`, `we_req`) tied 0. Phase-1 tiers are the qsf's macros (T07); `SNES.sv` needs
+nothing more for them (hps_io takes `SYS_LW_CAPS` and the 384-bit `HPS_BUS`).
+
+**Acceptance.**
+- `tb/de25/snes_de10_same.sh`: PASSED, 27 checks (SNES.sv: the base's token stream under 4 macro sets, differs with
+  `MISTER_DE25`). Preprocessed with the qsf's macros, field 1 reads `"SNES;", "AXI:40000:80000:LW,",
+  "SS3F800000:100000;"`.
+- `tb/de25/snes_fio.sh` (new): `tb/fio_tb.sv` under a new `FIO_TB_SNES` macro, `FIO_TB_WIDE=1`,
+  `FIO_TB_SYS_HP_PS=23280`, `FIO_TB_GAP` 4 and 6, plain and `LW_TB_CDC`, seeds 1 and 2: **8 runs PASSED** (47 checks
+  plain, 45 cdc; 3 minutes). Each core is SNES.sv's download path as the DE25 build reads it (the script extracts
+  the download decode, the `RESET_N` block and `mem_fill_addr` .. the `sdram` instance from SNES.sv, preprocessed with
+  `MISTER_DE25`), `rtl/sdram.sv`'s DE25 form and T04's chip model at 6747 ps. Three windows: a cart download (index
+  1, about 3,700 words, 120 bursts), the WRAM clear after it, a savestate-handler download (index 0x40), a cart
+  download (index 0, 200 bursts). Every word written is in the chip at `ioctl_addr - 512` (or `FF:addr`), also after
+  the clear; download writes issued = words (7,892 / 8,144 per seed); chip: tRCD, tRP, tRC, tRFC, tRRD 0, no command
+  to a closed bank. **Shortest REFRESH -> ACTIVE 139.68 ns (12 clk_mem) at both GAPs on the mailbox stack, REFRESH ->
+  REFRESH 186.24 ns**: over T03's tRFC of 80 ns. 236-269 idle refreshes and 7-17 writes held over one per run (the
+  3ac236a hold path). Mutation: `dl_wr` without `dl_wr_pend` FAILS (4 words lost in S1).
+- The framework's own arm-D shapes (g4w1, g7w0, g4w1 cdc) still PASS with the edited `tb/fio_tb.sv`.
+
+**Deviations.**
+- The bench needs Icarus 12 (container `de25-tb-iv:local`): oss-cad-suite's Icarus 14 (20260301 devel) cannot
+  elaborate `sys/hps_io.sv` ("Unable to bind parameter VD"), so the framework's arm D fails to compile with it too.
+  `-E` and the sed rewrites run on the host.
+- `tb/fio_tb.sv` (a framework file) gains `FIO_TB_SNES` branches only: stack B's frames released one at a time with
+  gaps of 0, 40-90 or 200 `clk_sys` (to reach the 64-cycle idle refresh), stack A's stores kept four frames ahead of
+  the lane (the SNES windows outgrow its store, which drops whole frames), MAXF 2048, the SNES sequence and checks.
+  Without the macro its text is the framework's. The core has no `ioctl_wait`, so the framework's wait tests (F1
+  waits, F2 overrun) are not run under the macro.
+- The bench's hps_io is built as arm D builds it (`MISTER_OCRAM_OSD`, the player beside the LW lane), not with
+  `MISTER_OCRAM_FIO`, which stops hps_io when the lane is also built (run.sh's note).
+- Bench-only text changes: `reg [1:0] div` in the RESET_N block gets `= 2'd0` (X forever in simulation otherwise);
+  `old_downloading` is one line copied from SNES.sv's save block; ROM, WRAM and SNI requests are tied idle and
+  `reset` is held, so between windows the controller sees RESET_REFRESH.
+- `tb/de25/snes_de10_same.sh` (T02's) put the base's `sys/` beside the base files, so SNES.sv's `include
+  "sys/emu_ports.vh"` differed by the framework's new ports and the check could never pass for SNES.sv. Both sides
+  now read this tree's `sys/` (sys/ equivalence is `tb/offstate.sh`'s).
+- SPEC 4.2 counts REFRESH -> next ACTIVE as 8 clocks at GAP 4 and 16 at GAP 6; the bench's shortest is 12 at both
+  (the idle refresh and the held write set it). Not a failure: both are over tRFC.
+
+Open: `raw_serial` is used before its declaration in SNES.sv (DE10 text, `JOYSTICK1(...)` of `port1`/`port2`); T11
+did not move it; Quartus Pro may reject it (T15).

@@ -16,9 +16,11 @@ B="$O/base-$BASE"
 if [ -z "${DE25_TB_INNER:-}" ]; then
 	files=$(git diff --name-only "$BASE" -- '*.v' '*.sv' '*.vh' ':!de25' ':!sys/de25' ':!sys' ':!tb')
 	rm -rf "$B" && mkdir -p "$B"
-	# the base's whole sys/ and the changed files: their `include "sys/..." resolve in the base tree
+	# the changed files at the base, beside this tree's sys/: an `include "sys/..." (emu_ports.vh) reads the same
+	# text on both sides, since sys/ is the framework's (tb/offstate.sh) and only the core's own edits are compared
 	# shellcheck disable=SC2086
-	git archive "$BASE" sys $files | tar -x -C "$B"
+	git archive "$BASE" $files | tar -x -C "$B"
+	cp -R sys "$B/sys"
 	echo "$files" > "$B/.files"
 	if ! command -v iverilog >/dev/null; then
 		[ -n "${DE25_TB_IMAGE:-}" ] || { echo "tb/de25/de10_same.sh: needs iverilog, or DE25_TB_IMAGE" >&2; exit 2; }
