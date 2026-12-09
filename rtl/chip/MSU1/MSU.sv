@@ -16,7 +16,11 @@ module MSU
 	output            MSU_SEL,
 
 	output reg [15:0] track_num,
+`ifdef MISTER_DE25
+	output reg        track_request,
+`else
 	output            track_request,
+`endif
 	input             track_mounting,
 
 	// Audio player control

@@ -65,7 +65,8 @@ set_global_assignment -name VHDL_FILE         [file join $::quartus(qip_path) ..
 set_global_assignment -name VHDL_FILE         [file join $::quartus(qip_path) ../rtl/CPU.vhd ] -library work
 set_global_assignment -name VHDL_FILE         [file join $::quartus(qip_path) ../rtl/DSP.vhd ] -library work
 set_global_assignment -name VHDL_FILE         [file join $::quartus(qip_path) ../rtl/SNES.vhd ] -library work
-set_global_assignment -name VERILOG_FILE      [file join $::quartus(qip_path) ../rtl/main.v ]
+# main.v as Verilog-2001, as the DE10 reads it: its port name `do` is a SystemVerilog keyword
+set_global_assignment -name VERILOG_FILE      [file join $::quartus(qip_path) ../rtl/main.v ] -hdl_version VERILOG_2001
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../rtl/cheatcodes.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../rtl/ddram.sv ]
 set_global_assignment -name SYSTEMVERILOG_FILE [file join $::quartus(qip_path) ../rtl/sdram.sv ]

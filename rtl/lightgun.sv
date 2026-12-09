@@ -19,7 +19,11 @@ module lightgun
 
 	input        PORT_LATCH,
 	input        PORT_CLK,
+`ifdef MISTER_DE25
+	output reg   PORT_P6,
+`else
 	output       PORT_P6,
+`endif
 	output [1:0] PORT_DO
 );
 

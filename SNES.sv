@@ -148,6 +148,87 @@ always @(posedge CLK_50M) begin
 	end
 end
 `endif
+`ifdef MISTER_DE25
+// nets that port lists connect before the DE10 text declares them (Quartus Prime Pro: Warning 16746, 1-bit)
+reg new_vmode;
+wire HVCNT_ATZERO;
+reg RESET_N = 0;
+reg [128:0] gg_code;
+wire gg_available;
+wire[23:0] ROM_ADDR;
+wire       ROM_OE_N;
+wire       ROM_WE_N;
+wire       ROM_WORD;
+wire[15:0] ROM_D;
+wire[15:0] ROM_Q;
+wire[16:0] WRAM_ADDR;
+wire       WRAM_CE_N;
+wire       WRAM_OE_N;
+wire       WRAM_WE_N;
+wire [7:0] WRAM_Q, WRAM_D;
+wire        VRAM_OE_N;
+wire [15:0] VRAM1_ADDR;
+wire        VRAM1_WE_N;
+wire  [7:0] VRAM1_D;
+wire  [7:0] VRAM1_Q;
+wire [15:0] VRAM2_ADDR;
+wire        VRAM2_WE_N;
+wire  [7:0] VRAM2_D;
+wire  [7:0] VRAM2_Q;
+wire [15:0] ARAM_ADDR;
+wire        ARAM_CE_N;
+wire        ARAM_WE_N;
+wire  [7:0] ARAM_Q, ARAM_D;
+wire [19:0] BSRAM_ADDR;
+wire        BSRAM_CE_N;
+wire        BSRAM_OE_N, BSRAM_WE_N;
+wire  [7:0] BSRAM_Q, BSRAM_D;
+wire [7:0] R_out,G_out,B_out;
+wire HSYNC_out;
+wire VSYNC_out;
+wire HBlank_out;
+wire VBlank_out;
+wire DOTCLK_out;
+wire FIELD,INTERLACE;
+wire HIGH_RES,V224_MODE;
+wire [63:0] SNI_JOY;
+wire       JOY_STRB;
+wire       JOY1_CLK;
+wire       JOY1_P6;
+wire       JOY2_CLK;
+wire       JOY2_P6;
+wire [1:0] JOY1_DI;
+wire JOY2_P6_DI;
+wire msu_enable;
+wire [35:0] EXT_BUS;
+wire        msu_track_mounting;
+wire        msu_track_missing;
+wire [15:0] msu_track_num;
+wire        msu_track_request;
+wire [31:0] msu_audio_size;
+wire  [7:0] msu_volume;
+wire        msu_audio_repeat;
+wire        msu_audio_playing;
+wire        msu_audio_stop;
+wire        msu_audio_resume;
+wire        msu_audio_ack;
+wire        msu_audio_req;
+wire        msu_audio_seek;
+wire [21:0] msu_audio_sector;
+wire [21:0] msu_resume_sector;
+wire [31:0] msu_audio_loop_index;
+wire [31:0] msu_resume_loop_index;
+wire [31:0] msu_data_addr;
+wire  [7:0] msu_data;
+wire        msu_data_ack;
+wire        msu_data_seek;
+wire        msu_data_req;
+wire [31:0] msu_data_base;
+wire [1:0] ss_slot;
+wire [7:0] ss_info;
+wire ss_save, ss_load, ss_info_req;
+wire raw_serial = 1'b0; // no SNAC: USER_IN is tied idle
+`endif
 
 wire reset = RESET | buttons[1] | status[0] | cart_download | spc_download | bk_loading | clearing_ram | msu_data_download;
 
@@ -364,7 +445,9 @@ wire msu_data_download  = ioctl_download & ioctl_index[5:0] == 6'h03;
 wire ssbin_download = ioctl_download & ((ioctl_index[5:0] == 6'h00) & (ioctl_index[7:6] == 2'd1));
 
 
+`ifndef MISTER_DE25
 reg new_vmode;
+`endif
 always @(posedge clk_sys) begin
 	reg old_pal;
 	int to;
@@ -651,9 +734,13 @@ main main
 assign AUDIO_L = audio_l;
 assign AUDIO_R = audio_r;
 
+`ifndef MISTER_DE25
 wire HVCNT_ATZERO;
+`endif
 
+`ifndef MISTER_DE25
 reg RESET_N = 0;
+`endif
 reg RESET_REFRESH = 0;
 always @(posedge clk_sys) begin
 	reg [1:0] div;
@@ -672,8 +759,10 @@ end
 
 ////////////////////////////  CODES  ///////////////////////////////////
 
+`ifndef MISTER_DE25
 reg [128:0] gg_code;
 wire gg_available;
+`endif
 
 // Code layout:
 // {clock bit, code flags,     32'b address, 32'b compare, 32'b replace}
@@ -743,18 +832,22 @@ always @* begin
     endcase
 end
 
+`ifndef MISTER_DE25
 wire[23:0] ROM_ADDR;
 wire       ROM_OE_N;
 wire       ROM_WE_N;
 wire       ROM_WORD;
 wire[15:0] ROM_D;
 wire[15:0] ROM_Q;
+`endif
 
+`ifndef MISTER_DE25
 wire[16:0] WRAM_ADDR;
 wire       WRAM_CE_N;
 wire       WRAM_OE_N;
 wire       WRAM_WE_N;
 wire [7:0] WRAM_Q, WRAM_D;
+`endif
 
 wire[24:0]  SDRAM_SNI_ADDR;
 wire[7:0]   SDRAM_SNI_DATA;
@@ -868,14 +961,18 @@ sdram sdram
 assign WRAM_Q = sdr_dout1[7:0];
 assign SDRAM_SNI_Q = sdr_sni_dout[7:0];
 
+`ifndef MISTER_DE25
 wire        VRAM_OE_N;
+`endif
 reg         VRAM_OE_N_DELAYED;
 always @(posedge clk_sys)
 	VRAM_OE_N_DELAYED <= VRAM_OE_N;
 	
+`ifndef MISTER_DE25
 wire [15:0] VRAM1_ADDR;
 wire        VRAM1_WE_N;
 wire  [7:0] VRAM1_D;
+`endif
 wire  [7:0] vram1_q;
 dpram #(15)	vram1
 (
@@ -889,11 +986,17 @@ dpram #(15)	vram1
 	.address_b(mem_fill_addr[14:0]),
 	.wren_b(mem_fill_we)
 );
+`ifdef MISTER_DE25
+assign VRAM1_Q = !VRAM_OE_N && !VRAM_OE_N_DELAYED ? vram1_q : '1;
+`else
 wire  [7:0] VRAM1_Q = !VRAM_OE_N && !VRAM_OE_N_DELAYED ? vram1_q : '1;
+`endif
 
+`ifndef MISTER_DE25
 wire [15:0] VRAM2_ADDR;
 wire        VRAM2_WE_N;
 wire  [7:0] VRAM2_D;
+`endif
 wire  [7:0] vram2_q;
 dpram #(15) vram2
 (
@@ -907,12 +1010,18 @@ dpram #(15) vram2
 	.address_b(mem_fill_addr[14:0]),
 	.wren_b(mem_fill_we)
 );
+`ifdef MISTER_DE25
+assign VRAM2_Q = !VRAM_OE_N && !VRAM_OE_N_DELAYED ? vram2_q : '1;
+`else
 wire  [7:0] VRAM2_Q = !VRAM_OE_N && !VRAM_OE_N_DELAYED ? vram2_q : '1; 
+`endif
 
+`ifndef MISTER_DE25
 wire [15:0] ARAM_ADDR;
 wire        ARAM_CE_N;
 wire        ARAM_WE_N;
 wire  [7:0] ARAM_Q, ARAM_D;
+`endif
 dpram_dif #(16,8,15,16) aram
 (
 	.clock(clk_sys),
@@ -928,10 +1037,12 @@ dpram_dif #(16,8,15,16) aram
 );
 
 localparam  BSRAM_BITS = 18; // 256Kbyte
+`ifndef MISTER_DE25
 wire [19:0] BSRAM_ADDR;
 wire        BSRAM_CE_N;
 wire        BSRAM_OE_N, BSRAM_WE_N;
 wire  [7:0] BSRAM_Q, BSRAM_D;
+`endif
 wire [19:0] BSRAM_SNI_ADDR;
 wire        BSRAM_SNI_RD, BSRAM_SNI_WR;
 wire [7:0]  BSRAM_SNI_D;
@@ -955,12 +1066,14 @@ dpram_dif #(BSRAM_BITS,8,BSRAM_BITS-1,16) bsram
 
 ////////////////////////////  VIDEO  ////////////////////////////////////
 
+`ifndef MISTER_DE25
 wire [7:0] R_out,G_out,B_out;
 wire HSYNC_out;
 wire VSYNC_out;
 wire HBlank_out;
 wire VBlank_out;
 wire DOTCLK_out;
+`endif
 
 always @(posedge clk_sys) begin
 	DOTCLK <= DOTCLK_out;
@@ -976,12 +1089,16 @@ always @(posedge clk_sys) begin
 end
 
 reg  [7:0] R,G,B;
+`ifndef MISTER_DE25
 wire FIELD,INTERLACE;
+`endif
 reg  HSync, HSYNC;
 reg  VSync, VSYNC;
 reg  HBlank;
 reg  VBlank;
+`ifndef MISTER_DE25
 wire HIGH_RES,V224_MODE;
+`endif
 reg  DOTCLK;
 
 reg interlace;
@@ -1077,7 +1194,9 @@ miraclepiano miracle(
 	.rdata_m(data_o)
 );
 
+`ifndef MISTER_DE25
 wire [63:0] SNI_JOY;
+`endif
 sni sni(
 	.clk(clk_sys),
 `ifdef MISTER_DE25
@@ -1112,11 +1231,15 @@ sni sni(
 );
 wire [1:0] JOY1_DO = piano ? {1'b1,piano_joypad_do} : JOY1_DO_t;
 
+`ifndef MISTER_DE25
 wire       JOY_STRB;
+`endif
 
 wire [1:0] JOY1_DO_t;
+`ifndef MISTER_DE25
 wire       JOY1_CLK;
 wire       JOY1_P6;
+`endif
 ioport port1
 (
 	.CLK(clk_sys),
@@ -1134,8 +1257,10 @@ ioport port1
 );
 
 wire [1:0] JOY2_DO;
+`ifndef MISTER_DE25
 wire       JOY2_CLK;
 wire       JOY2_P6;
+`endif
 ioport port2
 (
 	.CLK(clk_sys),
@@ -1203,9 +1328,7 @@ lightgun lightgun
 // 5  IN    P1D0        RX-
 // 6  IN    P2D0        TX+
 
-`ifdef MISTER_DE25
-wire raw_serial = 1'b0; // no SNAC: USER_IN is tied idle
-`else
+`ifndef MISTER_DE25
 wire raw_serial = status[8];
 `endif
 reg snac_p2 = 0;
@@ -1215,9 +1338,13 @@ assign USER_OUT[5] = 1'b1;
 assign USER_OUT[6] = 1'b1;
 
 // JOYX_DO[0] is P4, JOYX_DO[1] is P5
+`ifndef MISTER_DE25
 wire [1:0] JOY1_DI;
+`endif
 wire [1:0] JOY2_DI;
+`ifndef MISTER_DE25
 wire JOY2_P6_DI;
+`endif
 
 always @(posedge clk_sys) begin
 	if (raw_serial) begin
@@ -1228,6 +1355,16 @@ always @(posedge clk_sys) begin
 	end
 end
 
+`ifdef MISTER_DE25
+// no SNAC (raw_serial 0): the block's else branch; Quartus Prime Pro refuses procedural writes to wires
+assign USER_OUT[0] = 1'b1;
+assign USER_OUT[1] = 1'b1;
+assign USER_OUT[3] = 1'b1;
+assign USER_OUT[4] = 1'b1;
+assign JOY1_DI = JOY1_DO;
+assign JOY2_DI = JOY2_DO;
+assign JOY2_P6_DI = (LG_P6_out | !GUN_MODE);
+`else
 always_comb begin
 	if (raw_serial) begin
 		USER_OUT[0] = JOY_STRB;
@@ -1254,6 +1391,7 @@ always_comb begin
 		JOY2_P6_DI = (LG_P6_out | !GUN_MODE);
 	end
 end
+`endif
 
 /////////////////////////  STATE SAVE/LOAD  /////////////////////////////
 
@@ -1361,10 +1499,14 @@ end
 
 ///////////////////////////  MSU1  ///////////////////////////////////
 
+`ifndef MISTER_DE25
 wire msu_enable;
+`endif
 
 // EXT bus is used to communicate with the HPS for MSU functionality
+`ifndef MISTER_DE25
 wire [35:0] EXT_BUS;
+`endif
 hps_ext hps_ext
 (
 	.reset(reset),
@@ -1388,18 +1530,23 @@ hps_ext hps_ext
 	.msu_data_base(msu_data_base)
 );
 
+`ifndef MISTER_DE25
 wire        msu_track_mounting;
 wire        msu_track_missing;
 wire [15:0] msu_track_num;
 wire        msu_track_request;
 wire [31:0] msu_audio_size;
+`endif
 
+`ifndef MISTER_DE25
 wire  [7:0] msu_volume;
 wire        msu_audio_repeat;
 wire        msu_audio_playing;
 wire        msu_audio_stop;
 wire        msu_audio_resume;
+`endif
 
+`ifndef MISTER_DE25
 wire        msu_audio_ack;
 wire        msu_audio_req;
 wire        msu_audio_seek;
@@ -1407,6 +1554,7 @@ wire [21:0] msu_audio_sector;
 wire [21:0] msu_resume_sector;
 wire [31:0] msu_audio_loop_index;
 wire [31:0] msu_resume_loop_index;
+`endif
 
 wire [15:0] msu_l;
 wire [15:0] msu_r;
@@ -1455,12 +1603,14 @@ always @(posedge clk_sys) begin
 	audio_r <= (^mix_r[16:15]) ? {mix_r[16], {15{mix_r[15]}}} : mix_r[15:0];
 end
 
+`ifndef MISTER_DE25
 wire [31:0] msu_data_addr;
 wire  [7:0] msu_data;
 wire        msu_data_ack;
 wire        msu_data_seek;
 wire        msu_data_req;
 wire [31:0] msu_data_base;
+`endif
 
 wire [31:3] msu_ram_addr;
 wire        msu_ram_req;
@@ -1525,9 +1675,11 @@ ddram ddram
 
 
 // saving with keyboard/OSD/gamepad
+`ifndef MISTER_DE25
 wire [1:0] ss_slot;
 wire [7:0] ss_info;
 wire ss_save, ss_load, ss_info_req;
+`endif
 wire ss_status;
 wire ss_allow = ss_avail & cart_ready & ssbin_ready;
 wire ss_joy_start = joy0[11] | status[53];

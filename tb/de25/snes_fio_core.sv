@@ -61,6 +61,15 @@ wire [12:0] SDRAM_A;
 wire  [1:0] SDRAM_BA;
 wire [15:0] SDRAM_DQ;
 
+// SNES.sv declares these above its port lists under MISTER_DE25, outside the extracts
+reg        RESET_N = 0;
+wire[23:0] ROM_ADDR;
+wire       ROM_OE_N, ROM_WE_N, ROM_WORD;
+wire[15:0] ROM_D, ROM_Q;
+wire[16:0] WRAM_ADDR;
+wire       WRAM_CE_N, WRAM_OE_N, WRAM_WE_N;
+wire [7:0] WRAM_Q, WRAM_D;
+
 `include "snes_fio_dl.vh"
 `include "snes_fio_rst.vh"
 `include "snes_fio_mem.vh"

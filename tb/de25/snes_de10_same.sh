@@ -6,7 +6,7 @@
 # under every macro set built from the names either revision of the file tests: none, each alone, all, and all
 # but each one. A file whose differences are not all inside `ifdef MISTER_DE25 / `ifndef MISTER_DE25 fails, and so
 # does one whose stream is the base's with MISTER_DE25 too, unless its edits are comments alone.
-# usage: tb/de25/de10_same.sh [BASE]   (default ef6cd9e, T01's head: c61bfd4 plus 3ac236a)
+# usage: tb/de25/snes_de10_same.sh [BASE]   (default ef6cd9e, T01's head: c61bfd4 plus 3ac236a)
 # env:   DE25_TB_OUT (default tb/out/de25); DE25_TB_IMAGE as tb/de25/top.sh, when the host has no iverilog
 set -eu
 cd "$(dirname "$0")/../.."

@@ -29,7 +29,11 @@ module savestates
 	input       [7:0] di,
 	output reg  [7:0] ss_do,
 
+`ifdef MISTER_DE25
+	output reg [23:0] rom_addr,
+`else
 	output     [23:0] rom_addr,
+`endif
 
 	output     [19:0] ext_addr,
 

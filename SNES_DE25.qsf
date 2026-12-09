@@ -1,13 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# --------------------------------------------------------------------------
-#
-# MiSTer project, the DE25-Nano (Agilex 5) revision, with the LW pad tier and the OCRAM mailbox tiers (below).
-# Quartus Prime Pro 26.3 only (de25/README.md). Build: de25/tools/build.sh SNES_DE25.
-#
-# Do not add files to the project in the Quartus IDE: the core's files go in de25/files_de25.qip, the
-# framework's are in de25/de25.qip. Build with de25/tools/build.sh, after de25/tools/fetch-baseline.sh.
-#
-# --------------------------------------------------------------------------
+# The DE25-Nano (Agilex 5) revision, Quartus Prime Pro 26.3 only: de25/tools/build.sh SNES_DE25 after
+# de25/tools/fetch-baseline.sh. Files go in de25/files_de25.qip (core) and de25/de25.qip (framework), not the IDE.
 
 set_global_assignment -name TOP_LEVEL_ENTITY de25_top
 set_global_assignment -name LAST_QUARTUS_VERSION "26.3.0 Pro Edition"
@@ -18,16 +11,14 @@ set_global_assignment -name FLOW_DISABLE_ASSEMBLER ON
 set_global_assignment -name FLOW_ENABLE_INTERACTIVE_TIMING_ANALYZER OFF
 # a pin without a location assignment is an error
 set_global_assignment -name PROMOTE_WARNING_TO_ERROR 12677
-# Power-up values: no register's initial value may be treated as don't-care (26.3's default is On), and the synthesis
-# report lists every register whose power-up setting it ignored, all of them (de25/tools/build.sh copies the list
-# to output_files/<rev>.powerup.txt). The baseline's synthesis report names both settings.
+# Power-up values are kept, never don't-care (26.3 defaults On); the report lists every ignored one
+# (de25/tools/build.sh copies it to output_files/<rev>.powerup.txt).
 set_global_assignment -name ALLOW_POWER_UP_DONT_CARE OFF
 set_global_assignment -name DISABLE_REGISTER_POWER_UP_INITIALIZATION OFF
 set_global_assignment -name SIZE_OF_IGNORED_POWER_UP_REPORT 100000
 
-# The device, its configuration and HPS-first boot, every HPS I/O and EMIF pin assignment, and the HPS subsystem,
-# its EMIF IP and the reset-release IP: Altera's baseline, unchanged (written by de25/tools/fetch-baseline.sh).
-# No assignment in this project touches an HPS or EMIF pin, the HPS or EMIF IP, or a PLL in an HPS I/O bank.
+# Device, HPS-first boot, HPS I/O and EMIF pins and IP: Altera's baseline, unchanged (de25/tools/fetch-baseline.sh).
+# Nothing here touches an HPS or EMIF pin or IP, or a PLL in an HPS I/O bank.
 set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/baseline_hps.tcl
 # the fabric pins the shell uses (manual-checked; de25/tools/lint-a5.sh lists their banks)
 set_global_assignment -name SOURCE_TCL_SCRIPT_FILE de25/de25_pins.tcl
@@ -66,9 +57,8 @@ set_global_assignment -name VERILOG_MACRO "MISTER_OCRAM_FIO_GAP=6"
 set_global_assignment -name SDC_FILE de25/de25.sdc
 # the shell's clock gate (de25/ip/make-ip.sh writes the variant, quartus_ipgenerate its RTL); a qip may not list it
 set_global_assignment -name IP_FILE de25/ip/de25_clkgate.ip
-# the IOPLLs (de25/ip/make-ip.sh), each placed by hand outside bank 3A (DESIGN.md 2.2; no CLOCK_SPINE line):
-# pll_ddr at V16's own bank-6 site (the baseline's sys_pll site), the others at the bottom IO96B sites a third-party
-# DE25 port fits its PLLs to. The fit report names each fitted site (lint-a5.sh --fit prints them).
+# the IOPLLs (de25/ip/make-ip.sh), placed by hand outside bank 3A: pll_ddr at V16's bank-6 site, the others at the
+# bottom IO96B sites (lint-a5.sh --fit prints the fitted sites).
 set_global_assignment -name IP_FILE de25/ip/de25_pll_ddr.ip
 set_global_assignment -name IP_FILE de25/ip/de25_pll_pix.ip
 set_global_assignment -name IP_FILE de25/ip/de25_pll_audio.ip

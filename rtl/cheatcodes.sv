@@ -15,8 +15,13 @@ module CODES(
 	input  [ADDR_WIDTH - 1:0] addr_in,
 	input  [DATA_WIDTH - 1:0] data_in,
 	input  [128:0] code,
+`ifdef MISTER_DE25
+	output reg genie_ovr,
+	output reg [DATA_WIDTH - 1:0] genie_data
+`else
 	output genie_ovr,
 	output [DATA_WIDTH - 1:0] genie_data
+`endif
 );
 
 parameter ADDR_WIDTH   = 16; // Not more than 32
@@ -42,9 +47,16 @@ wire code_comp_f = code[96];
 wire [COMP_F_S:0] code_trimmed = {code_comp_f, code_addr, code_compare, code_data};
 
 // If MAX_INDEX is changes, these need to be made larger
+`ifdef MISTER_DE25
+wire [INDEX_SIZE-1:0] index;
+reg  [INDEX_SIZE-1:0] dup_index;
+reg [INDEX_SIZE:0] next_index;
+reg  found_dup;
+`else
 wire [INDEX_SIZE-1:0] index, dup_index;
 reg [INDEX_SIZE:0] next_index;
 wire found_dup;
+`endif
 
 assign index = found_dup ? dup_index : next_index[INDEX_SIZE-1:0];
 

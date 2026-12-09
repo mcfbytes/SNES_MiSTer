@@ -1,11 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The SNES core's own constraints on the DE25-Nano (de25/SPEC.md 5.4, de25/SDRAM-AUDIT.md): read after the shell's.
-# de25_pll_core (de25/core_mhz): outclk0 clk_mem (SDRAM controller, DDRAM_CLK), outclk1 CLK_VIDEO (also CX4's 2x RAM
-# clock), outclk2 clk_sys, outclk3 clk_mem at the SDRAM_CLK phase (the pin only). One VCO: all four are related.
-#
-# Unlike SNES.sdc there is no set_max_delay on the SDRAM request or ch0 return: both are one clk_mem (SPEC 2.4,
-# split S-A), since the SA-1, CPU Turbo and SuperFX Turbo latch ROM_Q at M8 (SDRAM-AUDIT section 1). A multicycle
-# on the request path waits for T14b's launch list; none may reach rbuf, data_read0_new, dout_buf[0] or word[0].
+# The SNES core's constraints on the DE25-Nano (de25/SPEC.md 5.4; clocks 3.2): the SDRAM request and ch0 return get
+# no exception (split S-A, M8 consumers in de25/SDRAM-AUDIT.md); nothing may relax rbuf, data_read0_new, dout_buf[0].
 
 proc snes_clk {n what} {
 	set c [get_clocks -nowarn "*|emu|pll|pll_core|de25_pll_core_outclk$n"]
@@ -35,9 +30,8 @@ if {[get_collection_size $snes_ch1] > 0 && [get_collection_size $snes_sys] > 0} 
 	set_multicycle_path -from $snes_ch1 -to $snes_sys -start -hold 1
 }
 
-# CX4 DATA_RAM (form F7, de25/rtl/snes_ram_a5.sv snes_a5_x2) on CLK_VIDEO: sb, fb and qb_raw load only on the
-# CLK_VIDEO edges that are clk_sys rising edges, so a clk_sys launch has two CLK_VIDEO periods to reach them.
-# t (its rise detector) must settle by the very next edge: it keeps one. The RAM blocks' own inputs stay at one.
+# CX4 DATA_RAM (F7, snes_a5_x2): sb, fb, qb_raw load only on CLK_VIDEO edges that are clk_sys rises (two periods);
+# its rise detector t keeps one, as do the RAM blocks' own inputs (de25/WAVE1-NOTES.md T13).
 set snes_x2b [snes_regs {*|CX4|DATA_RAM|*|sb *|CX4|DATA_RAM|*|fb[*] *|CX4|DATA_RAM|*|qb_raw[*]} "F7 port B"]
 set snes_x2t [snes_regs {*|CX4|DATA_RAM|*|t} "F7 rise detector"]
 if {[get_collection_size $snes_x2b] > 0 && [get_collection_size $snes_sys] > 0 && [get_collection_size $snes_x2t] > 0} {

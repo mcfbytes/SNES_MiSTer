@@ -45,7 +45,7 @@ x() {  # NAME START-LINE-REGEX END-LINE-REGEX
 	[ -s "$O/$1.raw" ] && tail -1 "$O/$1.raw" | grep -Eq "$3" || { echo "FAIL snes_fio: no $1 in SNES.sv"; exit 1; }
 }
 x dl  '^wire code_index = &ioctl_index;' '^wire ssbin_download ='
-x rst '^reg RESET_N = 0;' '^end$'
+x rst '^reg RESET_REFRESH = 0;' '^end$'
 x mem '^reg \[17:0\] mem_fill_addr;' '^assign SDRAM_SNI_Q = sdr_sni_dout\[7:0\];'
 # div powers up 0 on the FPGA; in simulation it would stay X (bench copy only)
 sed -i "s/^\treg \[1:0\] div;\$/\treg [1:0] div = 2'd0;/" "$O/rst.raw"
