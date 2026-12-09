@@ -97,25 +97,31 @@ The frame is 8 clocks, not 4: `st_num` runs 1 to 8 (`:177`), two `clk_sys` perio
 edge with a ch0 read is the case that uses the second half: `st_num <= 1` wins (`:270-313`), the read runs first, and
 the write goes out in slots 5 and 7, ACTIVE at M6 and WRITE at M8 (a DMA from ROM to `$2180`).
 
-| parameter | this controller at 85.909 MHz | IS42VM16320G-6 | status |
+| parameter | this controller at 85.909 MHz | IS42VM16320G-6 (sheet: IS42/45VM16320G Rev. 0A, May 2024, PRELIMINARY; "DS" = its page) | status |
 |---|---|---|---|
-| tCK at CL2 | 11.640 ns | 10 ns min (`B/psx-sdram-writeup.md:140-145`) | inside the rating |
-| tRCD | **2 clocks, 23.28 ns, every path** | about 18 ns (sim model; UNVERIFIED on the sheet) | the NES fault is absent |
+| tCK at CL2 | 11.640 ns | 10 ns min (DS p.22, Table 11) | inside the rating |
+| tRCD | **2 clocks, 23.28 ns, every path** | 18 ns min (DS p.22) | met; the NES fault is absent |
 | capture | READ + 3T (M6) | | the cycle NES's and MemTest's controllers use (`B/memtest-sweep-20261207/RESULTS.md`) |
-| tAC, tOH at CL2 | sampled 34.92 ns after READ leaves the pin registers | tAC 8 ns (`B/psx-sdram-writeup.md:145`); tOH UNVERIFIED (2.5 ns in the sim model, `B/nesctl-tester/sdr_model.sv:8`) | the read window, below; T03 cites the page |
-| tRAS | READ or WRITE with auto-precharge **2 clocks (23.28 ns) after ACTIVE**, every access | UNVERIFIED (42 ns in the sim model, `sdr_model.sv:16`) | legal only if the part holds its internal precharge off until tRAS has passed (tRAS lockout): UNVERIFIED. The model builds lockout in (`sdr_model.sv:164`, `:170`), so it cannot flag this. NES's board pass with the same ACTIVE-to-READ spacing is supporting evidence, not proof for this traffic |
-| tRRD, ch0 ACTIVE to ch1 ACTIVE | **1 clock, 11.64 ns** | UNVERIFIED (12 ns is usual for a -6 part) | new on this board: NES's tester never issued two ACTIVEs a clock apart |
-| tRC, same bank | 8 clocks or more, 93 ns | UNVERIFIED (60 ns in the sim model) | INFERRED fine; T14a's request spacing confirms |
-| tRFC | REFRESH at M2, next ACTIVE M9 or later, 81 ns | UNVERIFIED (72 ns in the sim model) | INFERRED fine |
-| refresh rate in play | opportunistic: only in the S-CPU's refresh window, and only when the ROM word repeats | 8192 rows per 64 ms | to measure (`dbg_numrfs_in_64ms`, `:503-522`) |
+| tAC, tOH at CL2 | sampled 34.92 ns after READ leaves the pin registers | tAC2 8 ns max (DS p.22), counted from the edge CL - 1 after READ (Figure 6, DS p.10, and its text); tOH 2.5 ns min with the 30 pF load, 1.8 ns (tOHN) with none (DS p.22; load DS p.20, Table 9); tLZ 1.0 ns, tHZ2 8 ns (DS p.22) | the read window, below; reading confirmed |
+| tRAS | READ or WRITE with auto-precharge **2 clocks (23.28 ns) after ACTIVE**, every access | 42 ns min (DS p.22). **The sheet does not say whether auto-precharge holds off until tRAS has passed**: its only tRAS rule is that a PRECHARGE command to a Row Active bank is illegal before tRAS (DS p.12, p.15 note 7), and its Read/Write with Auto Precharge states say nothing of tRAS (DS p.13) | **UNKNOWN from the sheet; 23.28 ns is 18.7 ns short of 42 ns if there is no lockout.** NES's board pass with the same ACTIVE-to-READ spacing is supporting evidence, not proof. The sim model builds lockout in (`sdr_model.sv:164`, `:170`), so it cannot flag this |
+| tRRD, ch0 ACTIVE to ch1 ACTIVE | **1 clock, 11.64 ns** | **12 ns min (DS p.22; "Illegal if tRRD is not satisfied", p.16 note 11)** | **short by 0.36 ns (3 %): outside the rating at this clock.** New on this board: NES's tester never issued two ACTIVEs a clock apart. T05's phase B and the late-ch1 schedule (2.5) are now the plan for it, not a precaution |
+| tRC, same bank | 8 clocks or more, 93 ns | 60 ns min (DS p.22; guaranteed by design, note 5) | met |
+| tRP | not separately counted: auto-precharge after the access; the next ACTIVE to that bank is 8 clocks or more later | 18 ns min (DS p.22) | INFERRED met |
+| tRFC | REFRESH at M2, next ACTIVE M9 or later, 81.48 ns | 80 ns min (DS p.22; the sim model has 72 ns) | met by 1.5 ns; the model's 72 is too lax and is set to 80 |
+| tDPL, tWR, tDAL | WRITE with auto-precharge, next ACTIVE to that bank 8 clocks or more later | tDPL 15 ns, tWR 15 ns, tDAL 30 ns min (DS p.22; note 7, p.23) | met |
+| tIS, tIH (command, address, DQM, data) | | tCMS = tAS = tDS 1.5 ns, tCMH = tAH = tDH 1.0 ns min (DS p.22); the sim model has hold 0.8 ns | the command-hold edge in the read-window table moves 0.2 ns down (about 10.6 ns) |
+| tCH, tCL | 50 % duty | 2.5 ns min each (DS p.22) | met |
+| refresh | opportunistic: only in the S-CPU's refresh window, and only when the ROM word repeats | 8192 rows per 64 ms (tREF, DS p.22 and note 11 p.23: 16 ms above 85 C for the A2 grade only) | to measure (`dbg_numrfs_in_64ms`, `:503-522`) |
+| mode and extended mode defaults | init sequence at `S/rtl/sdram.sv:71` | the mode register powers up unknown and must be loaded (DS p.8); extended mode register (driver strength, PASR) powers up unspecified, is loaded after two AUTO REFRESH (DS p.8, Figure 5 p.7: E7-E5 = 000 full strength, E2-E0 = 000 all banks) | the controller's init writes the mode register; whether it loads the extended one is T04's to check |
+| CL3 (reference) | | tCK3 6 ns min, tAC3 5.5 ns max, tHZ3 5.5 ns (DS p.22) | the CL3 remedy in 2.5 |
 
 `RASCAS_DELAY = 1` (`S/rtl/sdram.sv:60`) is not the run-time tRCD: it paces only the init sequence (`:71`, `:329-331`).
 Run-time commands come from `st_num`.
 
-**The read window (COMPUTED; the delays are UNVERIFIED).** An SDR part drives read data from the clock edge CL - 1
+**The read window (COMPUTED; tAC and tOH are the sheet's, the board delays x are UNVERIFIED).** An SDR part drives read data from the clock edge CL - 1
 after the READ edge: valid tAC after that edge, held tOH after the next. The bench model is written that way
 (`B/nesctl-tester/sdr_model.sv:128-138`, `B/nesctl-tester/SIM.md:12`), and the sheet's pairing of tAC 8 ns with a 10 ns
-minimum cycle at CL2 fits no other reading; T03 confirms it from the sheet's read diagram. Let p be the `SDRAM_CLK`
+minimum cycle at CL2 fits no other reading; T03 confirmed it from the sheet's Figure 6 (DS p.10). Let p be the `SDRAM_CLK`
 phase and x the loop delay the phase does not include (clock output cell, board out and back, input cell; unmeasured).
 READ leaves the pin registers at M3, the chip registers it at M3 + p, and `rbuf` samples at M6 = M3 + 3T:
 
@@ -124,7 +130,7 @@ READ leaves the pin registers at M3, the chip registers it at M3 + p, and `rbuf`
 | read hold (lower) | p >= T - tOH - x | 5.1 ns (158 degrees) | 7.6 ns (236 degrees) | silicon: tOH, shortest cold and at high VDD |
 | read setup (upper) | p <= 2T - tAC - x | 11.3 ns (349 degrees) | 13.8 ns (past 360) | silicon: tAC, longest hot and at low VDD |
 | command setup (lower) | p >= tIS + output skew | about 2.5 ns (77 degrees) | the same | FPGA output cells and board; drifts little |
-| command hold (upper) | p <= T - tIH - output skew | about 10.8 ns (334 degrees) | the same | FPGA output cells and board; drifts little |
+| command hold (upper) | p <= T - tIH - output skew | about 10.6 ns (328 degrees; tIH 1.0 ns, T03) | the same | FPGA output cells and board; drifts little |
 
 - **The phases measured clean so far, 135 to 225 degrees (4.36-7.28 ns), sit at or below the datasheet hold edge**
   unless x is 4.8 ns or more. Below that edge the capture rests on the part still driving after tOH (until tHZ) and
@@ -132,7 +138,7 @@ READ leaves the pin registers at M3, the chip registers it at M3 + p, and `rbuf`
   (5.82 ns) is in the same position, so this is the DE10's margin carried over, not a new exposure.
 - **Which measured edge is which is not known.** The 90-degree failure may be read hold or command setup. No phase
   above 225 degrees has been run, so the upper edge has never been seen.
-- **A phase between about 7.7 and 10.8 ns (238 to 334 degrees) meets all four conditions for every x from 1.5 to
+- **A phase between about 7.7 and 10.6 ns (238 to 328 degrees) meets all four conditions for every x from 1.5 to
   4.5 ns.** That is where 2.5 looks next, and why its sweep goes up, not only around 208 degrees.
 
 **Does the cycle-exact timing survive? The command schedule does, unchanged. The read capture does at a phase the
