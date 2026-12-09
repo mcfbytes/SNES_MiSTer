@@ -7,6 +7,7 @@ library work;
 entity CX4 is
 	port(
 		CLK			: in std_logic;
+		CLK2X			: in std_logic := '0'; -- DE25 only: edges on both of CLK's
 		CE				: in std_logic;
 		RST_N			: in std_logic;
 		ENABLE		: in std_logic;
@@ -1435,6 +1436,7 @@ begin
 	DATA_RAM : entity work.dpram_difclk generic map(12, 8, 12, 8)
 	port map(
 		clock0		=> not CLK,
+		clock2x		=> CLK2X,
 		address_a	=> DATA_RAM_ADDR_A,
 		data_a		=> DATA_RAM_DI_A,
 		wren_a		=> DATA_RAM_WE_A,

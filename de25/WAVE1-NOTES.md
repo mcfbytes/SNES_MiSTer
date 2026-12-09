@@ -249,3 +249,31 @@ unknown shape (checked by editing HOAM's generics in a copy) or a stale table ro
 
 Open: whether Quartus Pro takes `ram_init_file` from a generic (T15's fit; retro25's megadrive does it on Quartus Pro
 too, not checked here). The old-data choices rest on reading, not on a core simulation (SPEC 5.3 table).
+
+## 2026-12-08 T09
+
+Files: `rtl/bram.vhd` (`dpram_difclk` gains `clock2x : in std_logic := '0'`, unused), `rtl/chip/CX4/CX4.vhd` and
+`CX4Map.vhd` (a defaulted `CLK2X` port, passed to DATA_RAM's `clock2x`), `rtl/main.v` (`CLK2X` input and
+`.clk2x(CLK2X)` under `` `ifdef MISTER_DE25 ``), `tb/de25/snes_ram_ghdl.sh`. F6 (`snes_a5_rd2`) and F7 (`snes_a5_x2`)
+and their bench cases came with T08's commit (shared files). `SNES.sv` does not drive `CLK2X` yet (T12: `CLK_VIDEO`).
+
+**Acceptance.**
+- F6/F7 against Intel's two-clock `altsyncram` (BIDIR_DUAL_PORT, `clock0 = not clock1`, as `bram.vhd` sets it), in
+  `tb/de25/snes_ram.sh`, both `q_a` and `q_b` compared 2.5 ns after every rising and every falling edge of the 1x
+  clock: gsucache 1,039,988 compares (port A never writes, as `GSU.vhd:622-624`; 36,554 clocks with both ports on
+  one word); cx4ram 1,039,988 (158,487 clocks with a write, 59,256 with both ports on one word, 13,604 with both
+  writing it). 0 mismatches. Same-port read-during-write on every write. Mutations caught: phase bit inverted, read
+  enable dropped (F7), copy A on the wrong clock (F6).
+- `tb/de25/snes_ram_ghdl.sh <altera_mf_components.vhd> <lpm_pack.vhd>` (Intel's VHDL packages from the 26.3 image,
+  not committed): GHDL analyses 58 of the 60 VHDL files of `files.qip` and 50 of 52 of `de25/files_de25.qip`. The two
+  left are `rtl/CPU.vhd` (`:569`, a `case` without `when others`, GHDL refuses, Quartus takes it) and `rtl/SNES.vhd`
+  (needs CPU). `rtl/bram.vhd` is analysed unit by unit with `entity` added before `work.X` (it instantiates `work.X`
+  before declaring X; Quartus takes that, GHDL does not).
+- DE10 VHDL diff, by netlist (GHDL synth at ef6cd9e and now): CX4 differs by `input clock2x`, `input CLK2X` and
+  `.clock2x(CLK2X)` only; `dpram_difclk` at GSU CACHE's shape by `input clock2x` only. GHDL synthesises neither
+  `GSU.vhd` (`:1044`, an `else` in clocked code) nor `CX4Map.vhd` (`:137`, 23 bits ANDed with 24): CX4Map is checked as
+  text (the port and its pass-through, nothing else). `tb/de25/snes_de10_same.sh`: PASSED, 16 checks (`rtl/main.v`
+  differs only with `MISTER_DE25`).
+
+Open: the half-cycle paths into F6/F7 are timed for the first time on the DE25 (T13's sdc); F6's two-clock read
+(write on `CLK`, read on `not CLK`) relies on Quartus timing it as a simple dual-port M20K with two clocks (INFERRED).

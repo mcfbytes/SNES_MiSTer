@@ -3,6 +3,9 @@ module main (
 
 	input             MCLK,
 	input             ACLK,
+`ifdef MISTER_DE25
+	input             CLK2X,
+`endif
 
 	input       [7:0] ROM_TYPE,
 	input      [23:0] ROM_MASK,
@@ -441,6 +444,9 @@ if (USE_CX4 == 1'b1) begin
 CX4Map CX4Map
 (
 	.mclk(MCLK),
+`ifdef MISTER_DE25
+	.clk2x(CLK2X),
+`endif
 	.rst_n(RESET_N),
 
 	.ca(CA),

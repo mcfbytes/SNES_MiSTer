@@ -9,6 +9,7 @@ use IEEE.STD_LOGIC_TEXTIO.all;
 entity CX4Map is
 	port(
 		MCLK			: in std_logic;
+		CLK2X			: in std_logic := '0'; -- DE25 only: edges on both of MCLK's
 		RST_N			: in std_logic;
 		ENABLE		: in std_logic := '1';
 
@@ -88,6 +89,7 @@ begin
 	CX4 : entity work.CX4
 	port map(
 		CLK			=> MCLK,
+		CLK2X			=> CLK2X,
 		CE				=> CX4_CE,
 		RST_N			=> RST_N and MAP_SEL,
 		ENABLE		=> ENABLE,

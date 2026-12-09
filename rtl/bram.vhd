@@ -256,6 +256,7 @@ entity dpram_difclk is
 	(
 		clock0		: in  STD_LOGIC;
 		clock1		: in  STD_LOGIC;
+		clock2x		: in  STD_LOGIC := '0'; -- DE25 only (de25/rtl/snes_ram_a5.vhd)
 		
 		address_a	: in  STD_LOGIC_VECTOR (addr_width_a-1 DOWNTO 0);
 		data_a		: in  STD_LOGIC_VECTOR (data_width_a-1 DOWNTO 0) := (others => '0');
