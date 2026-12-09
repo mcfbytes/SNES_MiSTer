@@ -396,3 +396,16 @@ node precedence (node wins) is Quartus's documented order, not yet seen in a rep
 
 Open: whether Quartus Pro keeps the names `dout_buf[1][*]`, `word[1]`, `gCx4.ram|sb` after synthesis (fit 1's
 critical warnings will say); the request and ch0 return paths are unconstrained beyond one clk_mem by design.
+
+## 2026-12-08 T06 (builds only)
+
+Seven tester builds of MemTest `de25-memtest-snesctl` fad0bdf, one per phase of 2.5's first seven (4365, 5820,
+6747, 7275, 8003, 8730, 9458 ps), worktrees `/mnt/source/wt-memtest-snes-ph<ps>` (`de25/core_mhz` changed only,
+uncommitted). All rc 0, timing met, HPS IO hash DF9589F2..., every SDRAM pin's registers in the I/O cell, post-fit
+lint-a5 PASS; the fitter applied 6746 ps for 6747 (one step), the others as asked. rbf, json, reports in
+`/mnt/source/de25-bench/snes-sweep/` (RESULTS.md goes to `snesctl-sweep-<date>/` after the board run), with a
+README of the board steps (phases 10 minutes each, outward builds, the pass rule, phase B, the warm soak, phase D).
+
+Not done: no board run (the owner's), so no L, U or chosen phase; the up-to-four outward builds wait for the
+board's results. Deviation: MemTest's `de25/tools/build.sh` has no build-slot lock; each build ran inside
+`/mnt/source/de25-bench/snes-slot-build.sh`, which takes the same flock slots (DE25_BUILD_SLOTS default 2).
