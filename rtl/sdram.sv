@@ -1,11 +1,34 @@
+`ifdef MISTER_DE25
+// arms, not built by default: SNES_DE25_CH1_LATE (de25/SPEC.md 2.3 #8), a ch1 read paired with a ch0 read is late;
+// SNES_DE25_SDRAM_SA2 (2.4, S-A2), every ch1 read not paired with a ch0 write is late and dout0's sources hold
+`ifdef SNES_DE25_CH1_LATE
+`define SNES_SDRAM_LATE_
+`endif
+`ifdef SNES_DE25_SDRAM_SA2
+`define SNES_SDRAM_LATE_
+`define SNES_SDRAM_SA2_
+`endif
+`else
+`undef SNES_SDRAM_LATE_
+`undef SNES_SDRAM_SA2_
+`endif
+
 module sdram
 (
+`ifdef MISTER_DE25
+	inout      [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
+`else
 	inout  reg [15:0] SDRAM_DQ,   // 16 bit bidirectional data bus
+`endif
 	output reg [12:0] SDRAM_A,    // 13 bit multiplexed address bus
 	output reg        SDRAM_DQML, // byte mask
 	output reg        SDRAM_DQMH, // byte mask
 	output reg  [1:0] SDRAM_BA,   // two banks
+`ifdef MISTER_DE25
+	output reg        SDRAM_nCS,  // a single chip select
+`else
 	output            SDRAM_nCS,  // a single chip select
+`endif
 	output reg        SDRAM_nWE,  // write enable
 	output reg        SDRAM_nRAS, // row address select
 	output reg        SDRAM_nCAS, // columns address select
@@ -15,6 +38,9 @@ module sdram
 	// cpu/chipset interface
 	input             init,			// init signal after FPGA config to initialize RAM
 	input             clk,			// sdram is accessed at up to 128MHz
+`ifdef MISTER_DE25
+	input             clk_ph,		// clk at the SDRAM_CLK phase (the core's pll, de25/core_mhz)
+`endif
 
 	input     [23: 0] addr0,
 	input     [15: 0] din0,
@@ -81,9 +107,15 @@ module sdram
 	reg [2:0] init_state = '0;
 	reg [1:0] mode;
 	reg       init_done = 0;
+`ifdef MISTER_DE25
+	reg [4:0] reset = 5'h1f;
+	reg init_old = 0;
+`endif
 	always @(posedge clk) begin
+`ifndef MISTER_DE25
 		reg [4:0] reset = 5'h1f;
 		reg init_old = 0;
+`endif
 		
 		if(mode != MODE_NORMAL || init_state != STATE_IDLE || reset) begin
 			init_state <= init_state + 1'd1;
@@ -95,6 +127,14 @@ module sdram
 			reset <= 5'h1f; 
 			init_done <= 0;
 		end
+`ifdef MISTER_DE25
+		// init held high is a reset: the sequence then starts from its falling edge, whatever the power-up state
+		else if (init) begin
+			init_state <= STATE_IDLE;
+			reset <= 5'h1f;
+			init_done <= 0;
+		end
+`endif
 		else if (init_state == STATE_LAST) begin
 			if(reset != 0) begin
 				reset <= reset - 5'd1;
@@ -165,6 +205,9 @@ module sdram
 		can_start_sni;
 
 	reg old_rd0, old_rd1, old_wr0, old_wr1, old_sni_rd, old_sni_wr;
+`ifdef SNES_SDRAM_LATE_
+	reg late1 = 0;
+`endif
 	always @(posedge clk) begin
 		if (!init_done) begin
 			st_num <= 4'd8;
@@ -173,15 +216,33 @@ module sdram
 			is_sni <= '{2{0}};
 			rfs <= 0;
 			sni_ready <= 0;
+`ifdef MISTER_DE25
+			sni_rd_pending_ <= 0;
+			sni_wr_pending_ <= 0;
+`endif
 		end else begin
 			if (st_num < 4'd8) st_num <= st_num + 4'd1;
 			
+`ifdef SNES_SDRAM_LATE_
+			if (st_num == 4'd3) begin
+				// a late ch1 read keeps read[1] until its READ at st_num 5
+				read[0] <= 0;
+				if (!late1) read[1] <= 0;
+				is_sni <= '{2{0}};
+				rfs <= 0;
+			end
+			if (st_num == 4'd5 && late1) begin
+				read[1] <= 0;
+				late1 <= 0;
+			end
+`else
 			if (st_num == 4'd3) begin
 				// We've completed a read.
 				read <= '{2{0}};
 				is_sni <= '{2{0}};
 				rfs <= 0;
 			end
+`endif
 			if (st_num == 4'd7) begin
 				// We've completed a write.
 				write <= '{2{0}};
@@ -311,7 +372,15 @@ module sdram
 				write[1] <= 0;
 				is_sni[1] <= 0;
 				st_num <= 1;
+`ifdef SNES_SDRAM_SA2_
+				late1 <= !(wr0 && !old_wr0);
+`elsif SNES_SDRAM_LATE_
+				late1 <= rd0 && !old_rd0 && raw_req_test;
+`endif
 			end
+`ifdef SNES_SDRAM_LATE_
+			else if ((wr0 && !old_wr0) || (wr1 && !old_wr1) || (rd0 && !old_rd0)) late1 <= 0;
+`endif
 
 			if ((wr0 && !old_wr0) || (wr1 && !old_wr1) || (rd1 && !old_rd1) || read[1] || write[0] || write[1]) begin
 				rfs <= 0;
@@ -352,7 +421,11 @@ module sdram
 //								state[0].ADDR <= addr[0][22:0];
 //								state[0].BANK <= {1'b0,addr[0][23]}; end
 								
+`ifdef SNES_SDRAM_LATE_
+				3'd1: begin state[0].CMD  <= read[1] && !late1 || rfs ? CTRL_RAS : CTRL_IDLE;
+`else
 				3'd1: begin state[0].CMD  <= read[1] || rfs     ? CTRL_RAS : CTRL_IDLE;
+`endif
 								state[0].ADDR <= addr[1][22:0];
 								state[0].BANK <= {1'b1,addr[1][23]};
 								state[0].RFS  <= rfs; end
@@ -363,9 +436,16 @@ module sdram
 								state[0].SNI <= is_sni[0];
 								state[0].BANK <= {1'b0,addr[0][23]}; end
 
+`ifdef SNES_SDRAM_LATE_
+				// a late ch1 read: ACTIVE here (M4), READ at st_num 5 (M6)
+				3'd3: begin state[0].CMD  <= read[1] ? (late1 ? CTRL_RAS : CTRL_CAS) : CTRL_IDLE;
+								state[0].ADDR <= addr[1][22:0];
+								state[0].RD   <= read[1] & ~late1;
+`else
 				3'd3: begin state[0].CMD  <= read[1]           ? CTRL_CAS : CTRL_IDLE;
 								state[0].ADDR <= addr[1][22:0];
 								state[0].RD   <= read[1];
+`endif
 								state[0].SNI <= is_sni[1];
 								state[0].BANK <= {1'b1,addr[1][23]}; end
 								
@@ -373,9 +453,16 @@ module sdram
 								state[0].ADDR <= addr[0][22:0];
 								state[0].BANK <= {1'b0,addr[0][23]}; end
 								
+`ifdef SNES_SDRAM_LATE_
+				3'd5: begin state[0].CMD  <= write[1] ? CTRL_RAS : read[1] && late1 ? CTRL_CAS : CTRL_IDLE;
+								state[0].ADDR <= addr[1][22:0];
+								state[0].RD   <= read[1] & late1;
+								state[0].BANK <= {1'b1,addr[1][23]}; end
+`else
 				3'd5: begin state[0].CMD  <= write[1]          ? CTRL_RAS : CTRL_IDLE;
 								state[0].ADDR <= addr[1][22:0];
 								state[0].BANK <= {1'b1,addr[1][23]}; end
+`endif
 
 				3'd6: begin state[0].CMD  <= write[0]                  ? CTRL_CAS : CTRL_IDLE;
 								state[0].ADDR <= addr[0][22:0];
@@ -423,8 +510,32 @@ module sdram
 	reg [15:0] rbuf;
 	reg [15:0] dout_buf[2], sni_dout_buf;
 	reg data_read0_new;
+`ifdef SNES_SDRAM_SA2_
+	// S-A2: rbuf and the select change only at M6 for ch0; dout_buf[0] takes rbuf and the select falls at M8
+	reg [1:0] sa2_age = 0;
 	always @(posedge clk) begin
 		if (data_read) rbuf <= SDRAM_DQ;
+
+		sa2_age <= {sa2_age[0], data_read && !data_bank[1] && !data_rfs && !data_sni};
+		if (data_read && !data_bank[1] && !data_rfs && !data_sni) data_read0_new <= 1;
+		else if (sa2_age[1]) begin
+			dout_buf[0] <= rbuf;
+			data_read0_new <= 0;
+		end
+
+		if (out_read) begin
+			if (out_sni) sni_dout_buf <= rbuf;
+			else if (out_bank[1]) dout_buf[1] <= rbuf;
+		end
+	end
+`else
+	always @(posedge clk) begin
+`ifdef MISTER_DE25
+		// the pins' input register: loads every clock, read only in the cycle after data_read
+		rbuf <= SDRAM_DQ;
+`else
+		if (data_read) rbuf <= SDRAM_DQ;
+`endif
 		
 		data_read0_new <= 0;
 		if (data_read && !data_bank[1] && !data_rfs && !data_sni) begin
@@ -436,6 +547,7 @@ module sdram
 			else dout_buf[out_bank[1]] <= rbuf;
 		end
 	end
+`endif
 	wire [15:0] dout_temp_0 = data_read0_new ? rbuf : dout_buf[0];
 	assign dout0 = addr0[0] && !word[0] ? {dout_temp_0[15:8],dout_temp_0[15:8]} : dout_temp_0;
 	assign dout1 = addr1[0] && !word[1] ? {dout_buf[1][15:8],dout_buf[1][15:8]} : dout_buf[1];
@@ -455,6 +567,11 @@ module sdram
 	wire [15:0] d = ctrl_data;
 	wire        we = ctrl_we;
 	wire  [1:0] dqm = ~ctrl_be;
+`ifdef MISTER_DE25
+	reg  [15:0] dq_out;
+	reg         dq_oe = 0;
+	assign SDRAM_DQ = dq_oe ? dq_out : 16'bZ;
+`endif
 	always @(posedge clk) begin
 		if (ctrl_cmd == CTRL_RAS || ctrl_cmd == CTRL_CAS) SDRAM_BA <= (mode == MODE_NORMAL) ? ctrl_bank : 2'b00;
 
@@ -471,11 +588,21 @@ module sdram
 										   default: {SDRAM_nRAS, SDRAM_nCAS, SDRAM_nWE, SDRAM_nCS} <= {CMD_NOP,1'b0};
 		endcase
 		
+`ifdef MISTER_DE25
+		// the pins' output registers have no enable: data loads every clock, the enable is the WRITE decode
+		dq_out <= d;
+		dq_oe <= 0;
+		casex({init_done,ctrl_rfs,we,mode,ctrl_cmd})
+			{3'b101, MODE_NORMAL, CTRL_CAS}: begin dq_oe <= 1; end
+										   default: ;
+		endcase
+`else
 		SDRAM_DQ <= 'Z;
 		casex({init_done,ctrl_rfs,we,mode,ctrl_cmd})
 			{3'b101, MODE_NORMAL, CTRL_CAS}: begin SDRAM_DQ <= d; end
 										   default: ;
 		endcase
+`endif
 
 		if (mode == MODE_NORMAL) begin
 			casex ({we,ctrl_cmd})
@@ -501,8 +628,13 @@ module sdram
 	assign dbg_out_read = out_read;
 	assign dbg_out_bank = out_bank;
 	
+`ifdef MISTER_DE25
+	reg [ 3: 0] cnt = '1;
+`endif
 	always @(posedge clk) begin
+`ifndef MISTER_DE25
 		reg [ 3: 0] cnt = '1;
+`endif
 		
 		if (cnt != 4'd15) cnt <= cnt + 1;
 		if (ctrl_rfs) cnt <= '0;
@@ -524,6 +656,9 @@ module sdram
 	end
 `endif
 
+`ifdef MISTER_DE25
+	de25_sdram_clk sdramclk(.clk(clk_ph), .SDRAM_CLK(SDRAM_CLK));
+`else
 	altddio_out
 	#(
 		.extend_oe_disable("OFF"),
@@ -548,5 +683,11 @@ module sdram
 		.sclr(1'b0),
 		.sset(1'b0)
 	);
+`endif
 
 endmodule
+
+`ifdef MISTER_DE25
+`undef SNES_SDRAM_LATE_
+`undef SNES_SDRAM_SA2_
+`endif

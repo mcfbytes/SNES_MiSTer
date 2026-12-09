@@ -43,6 +43,76 @@ Open: whether the figures should be re-checked against the final (non-preliminar
 - `pll-search.py 85.90908 42.95454 21.47727 85.90908` reproduces M 189, N 5, C 22/44/88/22, +0.13 ppm. The IP was not generated and no simulation of `pll.sv` ran (`de25_pll_core` comes from `make-ip.sh`).
 - Deviation: the qsf has no `SNES_Q13`-style DE10 changes; `SNES.qsf`/`SNES.qpf` untouched.
 
+## 2026-12-08 T04
+
+`rtl/sdram.sv` DE25 form and `tb/de25/snes_sdram.sh` (+ `snes_sdram_tb.sv`, `snes_sdram_model.sv`). Icarus 14 from
+oss-cad-suite; `tb/de25/snes_sdram.sh` with defaults PASSED in 5.5 minutes:
+- (a) token stream = base under 12 macro sets. (b) 1,000,087 requests (SNI 25,745, pairs 108,286, 120 downloads at
+  GAP 4/6, 63 clears, 1,020 refresh windows), 13.86 M clk_mem edges, every pin incl. resolved DQ and SDRAM_CLK and
+  dout0/dout1/sni_dout/sni_ready equal at both edges of every clk_mem cycle: 0 differences.
+- (c) all registers X, 3-clock init pulse: init_done at edge 195, then 200/200 words written and read back; the DE10
+  text from the same X start never finishes.
+- (d) 300,009 SNES-shaped requests: tRCD/tRP(ACTIVE)/tRC/tRFC 0 in both texts; tRRD 18,820 (every ch0-read +
+  ch1-read pair); 252,868 of 252,868 auto-precharge accesses precharge before tRAS without a lockout; 1 REFRESH
+  inside tRP of a bank 2 write's precharge (below). Commands: one PRECHARGE, one MRS (CL2), no EMRS.
+- (e)-(g) 300,009 requests each, at 6747 ps: 0 differences under each arm's rule, every ch0 read checked at M8 and
+  every ch1 read at M12 against the chip's word (141,204 and 35,387, 0 wrong); late ch1 and S-A2 tRRD 0 (shortest
+  ACT-ACT 34.92 ns); S-A2's source assertion 0.
+
+Edits of 2.3 made: #1 (`clk_ph`, `de25_sdram_clk`), #2 (`dq_out`/`dq_oe`), #3 (`rbuf` every clock), #4 (module
+scope), #7 (DEBUG `cnt`), #8 (`SNES_DE25_CH1_LATE`, not built), plus S-A2 (`SNES_DE25_SDRAM_SA2`, not built). #5 is
+`SNES.sv` (T12). #6 is a fit-report check (T15).
+
+Deviations and additions:
+- **Init hold (not in 2.3).** Acceptance (c) (all registers X, then an init pulse) cannot pass with the DE10 text:
+  `init_state` X never counts. Under `MISTER_DE25`, `init` held high now holds `init_state` at IDLE, `reset` at 31 and
+  `init_done` at 0, and `!init_done` also clears the two SNI pending flags. After the fall the sequence is the DE10's
+  power-up sequence. (b) therefore runs with `init` at 0, as the DE10's `SNES.sv` wires it (`.init(0)`), every
+  clk_mem edge compared from time 0.
+- **`SDRAM_nCS`** is `output reg` under `MISTER_DE25` (the DE10 text writes a net procedurally).
+- **S-B (e) is a bench arm, not RTL**: one clk_mem register on rd0/wr0/rd1/wr1/rfs1 in front of the DE25 controller
+  (`SB=1`). If chosen, that register goes in `SNES.sv`. Result: equal at every rising clk_sys edge and at the falling
+  edges M6/M10; **not equal at the falling edge M2 after a ch0 request**, in the byte-lane select only (`word[0]`
+  loads at M2 instead of M1, applied to the word the controller still holds). The bench counts these separately. S-B
+  is cycle-equal only if T14a shows no falling-edge ROM_Q consumer at M2 (or that one ignores the value). Second
+  S-B hazard, seen in a 3x10^5 run and then classified by the bench: during a download, an idle refresh's strobe
+  (`dl_idle_rfs`, clk_sys) can rise one clk_mem before `sdram_download_addr` loads a new word (`ioctl_wr` in the same
+  clk_sys); the DE10 controller takes the old address (a refresh), S-B the new one (a read), and `addr[0]` differs
+  until the next ch0 read. If S-B is chosen, the download address must be held or registered with the strobes.
+- **Late ch1 (f)** moves only a ch1 read paired with a ch0 read of a new word (ACT M4, READ M6, capture M9,
+  `dout_buf[1]` M10). A ch1 write paired with a ch0 read is already M6/M8 (no tRRD problem) and is left. A ch1 access
+  paired with a ch0 **write** is not handled: wr0+wr1 puts ACTIVEs at M1/M2 (tRRD), and wr0+rd1 in the DE10 text issues
+  ch0's ACTIVE twice (M1 and M5, the second to an open bank). T14a must show both pairs unreachable.
+- **S-A2 (g)** makes every ch1 read late (not only paired ones; a solo one would load `rbuf` at M7, one clk_mem before
+  a clk_sys edge, and break (g)'s assertion), holds the select from M6 and moves `dout_buf[0]`'s load and the
+  select's fall to M8. It needs: no request on the clk_sys edge after any ch1 read (stricter than 2.5's paired rule).
+- **Arm stimulus (mode 1)**: requests on rising clk_sys edges only, ch0 at least 2 clk_sys apart, ch1 at least 6
+  clk_sys apart (S-CPU and DMA cycles; at 2 clk_sys the DE10 schedule itself breaks tRC on bank 2), no SNI. Mode 0 ((b)) has everything incl. SNI and launches at any clk_mem edge.
+- **Model** (`snes_sdram_model.sv`, from `B/nesctl-tester/sdr_model.sv`): T03 figures, tRRD counter, EMRS count,
+  `NO_TRAS_LOCKOUT`, a "WRITE while the chip drives DQ" counter. **Fixed a fault of the original for back-to-back
+  reads** (never issued by NES's controller): the next READ's lead-in noise started at tLZ and so overwrote the
+  previous word before its tOH, and its bus release could switch the next read's data off. Noise now starts at tOH
+  and the release waits for the last read. T05 must use this model, not the original.
+- **Icarus form**: the script rewrites its preprocessed copies (`'{2{0}}`, the `state[5]` struct array, `inout reg`,
+  `SDRAM_nCS`) and moves `old_sni_rd/old_sni_wr` and `out_read/out_sni` above their first use. Those two
+  declared-after-use sites are still in `rtl/sdram.sv` (both texts): T11's to fix. The DE10 `altddio_out` is a bench
+  model unless `ALTERA_MF_V` is given (not on this host).
+
+Findings:
+- **The controller never loads the extended mode register** (LOAD MODE only with BA 0), and its init issues no AUTO
+  REFRESH between PRECHARGE ALL and LOAD MODE (the RESET frames are NOPs; one REFRESH comes before PRECHARGE only when
+  `mode` powers up as 0). DE10-identical; the sheet gives no EMRS power-up default (T03). Left as is: changing it
+  changes the pins at init. Owner/T05 to decide whether the tester should try an EMRS.
+- **tRP before a REFRESH**: a REFRESH frame 2 clk_sys after a ch0-read + ch1-write pair (ch1 WRITE with auto
+  precharge at M8, REFRESH at M10, 23.28 ns later) refreshes while bank 2 is still precharging (tDPL 15 ns + tRP 18 ns;
+  also under tDAL 30 ns). The bench reaches it when a refresh-window repeat follows such a pair at SA-1 cadence; both
+  texts do it (it is the DE10 schedule). The model counts it apart from the ACTIVE-side tRP. T14a: whether S-CPU
+  WRAM writes can fall 2 clk_sys before a refresh-window ROM repeat (an SA-1 or GSU fetch while the S-CPU refreshes).
+- tRRD: in the DE10 schedule every ch0-read + ch1-read pair has its ACTIVEs 11.64 ns apart (counted by the model);
+  late ch1 and S-A2 make the shortest ACT-ACT 34.92 ns with 0 tRRD counts on the same traffic.
+- Every auto-precharge access precharges before tRAS unless the part locks out (the count equals all accesses).
+- `lint-a5.sh --strict --allow-missing`: no finding in `rtl/sdram.sv` (the run fails on other tasks' files).
+
 ## 2026-12-08 T14a
 
 - Out: `de25/SDRAM-AUDIT.md`; bench `tb/de25/snes_xing.sh` with `tb/de25/xing/`. Acceptance bench: the SA-1's ROM
