@@ -59,3 +59,74 @@ Open: whether the figures should be re-checked against the final (non-preliminar
   unpaired ch1 is followed by ch0 one `clk_sys` later.
 - For T04: no falling-edge `ROM_Q` consumer (S-B's M2 question); ch0-write pairs unreachable; S-A2's condition
   fails (a ch0 read one `clk_sys` after an unpaired ch1 read: SA-1, GSU).
+
+## 2026-12-08 T10
+
+Files: `de25/rtl/snes_mf_a5.sv` (`snes_div_a5`, `snes_fifo_a5`, `msu_fifo`), `de25/rtl/snes_mf_a5.vhd` (`SA1MULT`,
+`SPC7110_UMULT`, `SPC7110_SMULT`, `SPC7110_UDIV`, `SPC7110_SDIV`, `SPC7110_FIFO`: the DE10 entity names and ports),
+`de25/files_de25.qip` (the two listed after `snes_ram_a5.*`; `SA1MULT.vhd`, `SPC7110_FIFO.vhd`, `SPC7110_MULDIV.vhd`
+and `msu_fifo.v` no longer listed), bench `tb/de25/snes_mf.sh` with `snes_mf_tb.sv` (Icarus), `snes_mf_net_tb.sv`
+(Verilator) and `ahdl2v.py`.
+
+**Contract of the replacements.**
+- `lpm_mult` 16x16, no pipeline (SA-1 signed; SPC7110 unsigned and signed): `numeric_std` products in the VHDL.
+- `LPM_DIVIDE` 32/16, `LPM_PIPELINE 8`, `LPM_REMAINDERPOSITIVE=TRUE`: `snes_div_a5`, 8 register ranks of 4 restoring
+  rows each, written from the netlist Quartus 17 generated on the DE10 (`D10/db/alt_u_div_{gkf,ucg}.tdf`,
+  `sign_div_unsign_{v8i,pqh}.tdf`, `lpm_divide_{jpr,dbr}.tdf`: jpr = `SPC7110_UDIV`, dbr = `SPC7110_SDIV`, from the
+  DE10 map report). The signed form keeps the netlist's operand handling: a negative numerator is one's-complemented,
+  the quotient complemented back, the remainder taken as `|d| - r - 1`.
+- **Division by zero** (the 220model gives X; the core does not guard it, `SPC7110.vhd:268-271`): the DE10 array
+  subtracts 0 on every row. Unsigned: quotient `FFFFFFFF`, remainder `numer[15:0]`. Signed: numerator >= 0 gives
+  `FFFFFFFF` and `numer[15:0]`; negative gives `00000000` and `numer[15:0]`. Shown against the netlist itself.
+- `scfifo` 32x8 show-ahead (`SPC7110_FIFO`): `snes_fifo_a5` is `D10/db/a_dpfifo_ha91.tdf` transcribed (its
+  counters, usedw flags, `wait_state` and RAM with a registered read address). Agilex inference: one write and one
+  read port on one clock; same-address collision answered old-data in simulation (the DE10 RAM is DONT_CARE there,
+  and the netlist holds `empty` high through it).
+- `dcfifo` 1024x32 (`msu_fifo`): the same core at `WIDTHU` 10, one clock (`rdclk` unused: `msu_audio.v:208-222`
+  drives `clk` into both), `aclr` an asynchronous clear of the pointers and flags. `rdusedw` = `wrusedw`.
+- `altdpram` (`mlab.vhd`, `cx4cache.vhd`) is T08's form F8 in `snes_ram_a5.*`, not here (spec 5.3): no duplicate
+  entities.
+
+**Acceptance** (spec T10: 5.3's "must match" against `altera_mf.v` and `220model.v`, 10^6 vectors each with corners).
+Models: Quartus Pro 26.3's `altera_mf.v` and `220model.v` (copied from the image `de25/quartus-pro:26.3.0.114-agilex5`,
+`/opt/altera/ip/altera/ethernet/eth_f/example_project/common/`; the image has no `eda/sim_lib`), not committed.
+Icarus 14 and Verilator 5.053 from oss-cad-suite, yosys 0.69 + ghdl plugin (GHDL 5) to turn the VHDL entities into
+Verilog for Icarus. Run: `tb/de25/snes_mf.sh <altera_mf.v> <220model.v> /mnt/source/SNES_MiSTer-upstream-build/db`.
+Result, `SNES_MF_N=1000000`, PASS, 5 min:
+- mult: 3,000,432 compares (each entity against `lpm_mult` with its wrapper's generics; 144 corner pairs of
+  0, 1, 2, 7FFF, 8000, 8001, FFFF, FFFE, ... plus 10^6 random with corners mixed in): 0 mismatches.
+- div: 10^6 clocks, new operands most clocks, held runs as `SPC7110.vhd` holds them; against a golden from the
+  operands of exactly 8 clocks earlier (latency) and the 220model (skipped only where it gives X: 63,410 divisions
+  by zero): 3,873,152 compares, 0 mismatches. Against the DE10 netlists (`divnet`, Verilator; Icarus needs about
+  0.5 s a clock on the bit-level netlist): 10^6 clocks, 46,012 by zero, 1,999,984 compares, 0 mismatches.
+- scfifo: 10^6 clocks of random traffic in fill, drain, balanced and full-pressure phases, `sclr` 1 in 700, reads on
+  empty (147,220) and writes on full: `empty` and `full` equal to the model every clock (with the wrapper's
+  `Cyclone III` and with `Cyclone V`), `q` equal on all 811,137 non-empty clocks; and against the DE10 netlist
+  (`ahdl2v.py`, with Intel's `lpm_counter` and `altsyncram` for its counters and RAM) `empty`, `full` and `q` every
+  clock, `q` while empty included, except 41,166 clocks where that RAM's DONT_CARE collision makes the netlist's q X.
+  8,581,108 compares, 0 mismatches.
+- dcfifo: `msu_fifo` and the model, each driven as `msu_audio.v` does (256-word sectors while `wrusedw < 768`, reads
+  gated by empty) and with full-pressure phases and `aclr` pulses: 10^6 words read from `msu_fifo` in write order
+  (3,793,323 clocks), the model likewise; both hold 1024 words at most. Flags are not compared clock for clock
+  (spec: latency need not match).
+- The benches catch faults: a 7-stage divider, a changed division-by-zero remainder, the numerator negated instead of
+  complemented, `wait_state` removed, `low_addressa` not cleared by `sclr`, `full` one word early, `aclr` unwired, and
+  SA1MULT unsigned each FAIL (run on scratch copies, 2x10^4 vectors).
+- `lint-a5.sh --strict --allow-missing`: nothing for these files (the .vhd is not read by lint). GHDL analyses the
+  .vhd (`--std=08` and `93c`). `tb/de25/snes_de10_same.sh` PASS (no shared file touched).
+
+**Deviations.**
+- The task line names `altdpram`; the spec assigns it to T08 (F8). Not duplicated here.
+- 5.3 asks `scfifo` to match Intel's model "every flag and output". It does, except `q` while the FIFO is empty:
+  the model holds its last shown word there, while the DE10 netlist shows the RAM word at its held read address (the
+  next slot to be written, or slot 0 after `sclr`). The replacement follows the netlist, the DE10's actual hardware,
+  and the bench proves it against that netlist. `SPC7110.vhd` leaves `empty` unconnected and reads on `DEC_IN_RD`
+  alone, so q while empty may be observable to the decoder.
+- `msu_fifo` and `snes_fifo_a5` registers start at 0 (declaration values, module scope) and the FIFO RAM is
+  initialised to 0, as the Cyclone V parts power up. The divider has no initial values; its outputs are X for the
+  first 8 clocks in simulation (the DE10 array powers up to a fixed pattern; the core reads it only 40 clocks after
+  a divisor write).
+- The Intel models are Quartus Pro 26.3's, not Quartus 17's; the DE10 netlists are Quartus 17's.
+
+Open: nothing for T10. T11's legality pass covers these files with the rest; T15's fit shows whether `snes_fifo_a5`'s
+32x8 and 1024x32 RAMs infer (MLAB or M20K) without Info 276007.
