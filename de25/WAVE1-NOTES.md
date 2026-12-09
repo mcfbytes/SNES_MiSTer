@@ -363,3 +363,36 @@ nothing more for them (hps_io takes `SYS_LW_CAPS` and the 384-bit `HPS_BUS`).
 
 Open: `raw_serial` is used before its declaration in SNES.sv (DE10 text, `JOYSTICK1(...)` of `port1`/`port2`); T11
 did not move it; Quartus Pro may reject it (T15).
+
+## 2026-12-08 T13
+
+`SNES_DE25.sdc` (listed by `de25/files_de25.qip` since T07), per SPEC 5.4 and T14a's lists:
+- Clocks `*|emu|pll|pll_core|de25_pll_core_outclk0..3` fetched one by one; a critical warning names any that is
+  missing. Every register collection the file constrains likewise warns when empty, and its constraint is skipped.
+- **No exception on the SDRAM request or the ch0 return** (S-A): no `set_max_delay`, no multicycle. T14b's launch
+  list, if fit 1 needs it, adds per-source exceptions later.
+- ch1 return: `-start -setup 2` / `-hold 1` from `*|emu|sdram|dout_buf[1][*]` and `*|emu|sdram|word[1]` to clk_sys
+  (T14a: no WRAM_Q user before M16). **No multicycle reaches a dout0 source**: dout0 reads `rbuf`, `data_read0_new`,
+  `dout_buf[0]`, `word[0]` and `addr0` only (`rtl/sdram.sv` dout_temp_0/dout0); checked with a stub netlist that the
+  ch1 patterns match neither `dout_buf[0][*]` nor `word[0]`.
+- CX4 DATA_RAM (F7): `-end -setup 2` / `-hold 1` from the clk_sys clock to `sb`, `fb[*]`, `qb_raw[*]` of
+  `snes_a5_x2` (they load only on the CLK_VIDEO edges that are clk_sys rising edges), with `t` (the rise detector,
+  needed at the very next edge) put back to 1 by a node-level exception. The RAM blocks' own address and data
+  inputs keep one CLK_VIDEO period (23.28 ns): they take port A on the other edge, so they cannot be relaxed by name.
+- F1 on `not CLK` (CX4 DATA_ROM) and F6 (GSU CACHE copy A): no constraint; Quartus times the inverted clock as
+  clk_sys's falling edge, half a clk_sys (23.28 ns).
+- False paths as SNES.sdc: `sdram_download_*` -> `main`, `en216p`; and to `sdram_init_sr[0]`.
+- Not cut: SNI's 19 return/handshake bits (the unit is held in reset on DE25, so its registers are static; left timed).
+
+**Acceptance.** 5.4's rows: as above. "No multicycle reaches a dout0 source": by construction and the stub run.
+"Every collection non-empty in fit 1's log": **not run** (no build in this task). The file was run through
+Quartus Pro 26.3's `tclsh` (container `de25/quartus-pro:26.3.0.114-agilex5`, no compile) with stub `get_clocks`,
+`get_registers` and exception commands over a hand-made netlist: it parses, and each pattern selects the intended
+names (brackets literal, as Quartus matches them).
+
+**Deviations.** The F7 multicycle covers only the fabric registers of port B, not the M20K inputs (5.4 says "F7's
+port B side"); if fit 1 fails on CX4 DATA_RAM's address paths, R7's remedy applies. The `-from` clock / `-from`
+node precedence (node wins) is Quartus's documented order, not yet seen in a report.
+
+Open: whether Quartus Pro keeps the names `dout_buf[1][*]`, `word[1]`, `gCx4.ram|sb` after synthesis (fit 1's
+critical warnings will say); the request and ch0 return paths are unconstrained beyond one clk_mem by design.
