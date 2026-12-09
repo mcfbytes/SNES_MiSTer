@@ -558,6 +558,27 @@ DE10's read-during-write answer: same-port new data (`S/rtl/bram.vhd:86`, `:209-
 - **`SNES.sdc:3-12`** made the inverted-clock RAM paths asynchronous, so the DE10 never timed them. Here they are timed:
   half a `clk_sys` (23.28 ns) into F1-on-`not CLK`, F6 and F7.
 
+**Mixed-port read-during-write, per site** (T08; lines of this branch at d22e43c, read, not simulated in the core).
+"Old data" is built in logic around a don't-care array (deferred write plus forwarding, `snes_a5_tdp` with `OLD=1`):
+Quartus Prime Pro refuses old-data mixed-port read-during-write on a true dual-port M20K (messages 16338, 23309,
+23865 of 26.3). Both ports writing one word in one clock: port B's word lands (the DE10 leaves it undefined).
+
+| site | form | can the running core read a word the other port writes in that clock? | DE25 |
+|---|---|---|---|
+| VRAM x2 (`SNES.sv:826`, `:844`) | F2 | no: port B writes only the clear fill (`clearing_ram`), core held in reset (`SNES.sv:136`, `:663-681`) | don't care |
+| CGRAM (`PPU.vhd:348`) | F2 | no: port B writes only while `RST_N = '0'` | don't care |
+| SPR_BUF (`PPU.vhd:1858`) | F2 | no: A writes at H 273 and later (OBJ_FETCH 272-339, `PPU_PKG.vhd:85-86`; `PPU.vhd:949`, `:1810`, `:1838-1851`), B's read is used only in SPR_GET_PIXEL, H 16-271 (`PPU_PKG.vhd:72-73`; `PPU.vhd:913`, `:1881`) | don't care |
+| DSP REGRAM (`DSP.vhd:300`) | F2 | yes: at SUBSTEP 3 `REGN_RD = REGN_WR` (`DSP.vhd:344-360`, write `:294-297`), and the substep-0 ENVX/OUTX writes. The collided `q_b` lasts one clock and its users sample on CE edges at least 5 clocks apart (`DSP_PKG.vhd:8-11`): harmless either way, old data is cheap | old data |
+| DSP BRR_BUF (`DSP.vhd:574`) | F2 | yes (INFERRED, by reading): the BRR decode writes (`DSP.vhd:590-688`) and the Gaussian reads (`:984-986`, `:1156-1178`) are not kept apart | old data |
+| DSPn DATA_RAML/H (`DSPn.vhd:519`, `:532`) | F2 | yes: idle, port B's address is A's or 0x40 (`DSPn.vhd:509-511`), and `K <= DATA_RAM_Q_B` (`:346`) | old data |
+| UART buffers (`miracle.sv:131`, `:144`; `sni.sv:92`) | F2 | no: the units are held off on the DE25 | don't care |
+| ARAM (`SNES.sv:862`) | F3 | no: port B is `spc_download` and the clear fill, both with the core in reset | don't care |
+| BSRAM (`SNES.sv:886`) | F3 | yes: a save reads port B (`sys/hps_io.sv:931-933`) while the running core writes port A | old data |
+| OAM (`PPU.vhd:1543`) | F4 | yes: `address_b = OAM_A(7 downto 1)`, the word A writes | old data |
+| RANGE_TBL (`PPU.vhd:1571`, F8) | F8 | one port pair, writes and reads one address: MLAB, `CONSTRAINED_DONT_CARE` as on the DE10 | as DE10 |
+
+The table is `KNOWN` in `tb/de25/snes_ram_sites.py`, which cross-checks it against `old_for` in `snes_ram_a5.vhd`.
+
 **Why not the framework's `de25/rtl/ram_a5.*`.** `F/de25/README.md:206` points a port at them, and they define the
 same entity names as `S/rtl/bram.vhd` (`spram`, `spram_sz`, `dpram`, `dpram_dif`, `dpram_difclk`; `S/rtl/bram.vhd:11`,
 `:49`, `:111`, `:153`, `:247`). They do not fit this core (`F/de25/rtl/ram_a5.sv:21-40`): same-port

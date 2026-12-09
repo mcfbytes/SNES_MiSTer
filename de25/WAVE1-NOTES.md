@@ -200,3 +200,52 @@ Result, `SNES_MF_N=1000000`, PASS, 5 min:
 
 Open: nothing for T10. T11's legality pass covers these files with the rest; T15's fit shows whether `snes_fifo_a5`'s
 32x8 and 1024x32 RAMs infer (MLAB or M20K) without Info 276007.
+
+## 2026-12-08 T08
+
+Files: `de25/rtl/snes_ram_a5.vhd` (the entities of `rtl/bram.vhd`, `mlab.vhd`, `cx4cache.vhd`, dispatching on their
+generics; `snes_a5_init` for the .mif ROMs), `de25/rtl/snes_ram_a5.sv` (inferred cores `snes_a5_sp`, `snes_a5_tdp`,
+`snes_a5_lanes`, `snes_a5_mlab`, and T09's `snes_a5_rd2`, `snes_a5_x2`), `tb/de25/snes_ram.sh`, `snes_ram_tb.sv`,
+`snes_ram_sites.py`; the mixed-port table in SPEC 5.3.
+
+**Bench.** `tb/de25/snes_ram.sh <altera_mf.v>`: the site check, then GHDL 7.0-dev (oss-cad-suite) synthesises each DE25
+entity at each site's generics to Verilog (the SV cores stay black boxes), an init RAM gets `$readmemh` of its .mif,
+and Icarus 14 runs it against Intel's `altsyncram`/`altdpram` (Quartus Pro 26.3's `altera_mf.v`, from the image's
+`/opt/altera/ip/altera/ethernet/eth_f/example_project/common/`, not committed) set up as the DE10's wrapper sets it.
+Random traffic around a hot address set; same-port read-during-write every few clocks; the cores model the array's
+own answer to a read of a word written that clock as X (`SNES_A5_RDW_X`), so only the bypass and forwarding logic can
+make a compare pass. Cross-port collisions: compared against a shadow copy (old data) at OLD sites, skipped at
+don't-care sites. 25 s on 12 jobs. Result, all PASS, 0 mismatches:
+
+| form | cases (compares) | total |
+|---|---|---|
+| F1 | hoam 259,999, iram 259,999 | 519,998 |
+| F1 with .mif | cx4rom 169,999, dspprog 169,999, dspdata 169,999 | 509,997 |
+| F2 | vram 117,098, cgram 116,816, sprbuf 116,816, regram 118,427, brr 118,427, dspnram 118,585, uart 116,878 | 823,047 |
+| F3 | aram 292,451, bsram 296,511 | 588,962 |
+| F4 | oam 512,841 | 512,841 |
+| F5 | chdata 519,998 | 519,998 |
+| F8 | rangetbl 259,998, cx4cache 259,998 | 519,996 |
+
+Mutations each caught (scratch copy): dropping either pending-write forward, swapping the lane order, dropping the
+F1 or F2 new-data bypass, BSRAM without old data. `snes_ram_sites.py` maps 25 sites (20 shapes) and fails on an
+unknown shape (checked by editing HOAM's generics in a copy) or a stale table row.
+
+**Deviations.**
+- 25 instance sites, not 19: the spec's count leaves out the second VRAM, DSPn DATA_RAMH, the three UART buffers
+  (`miracle.sv`, `sni.sv`) and the two CX4 caches. All map to a form.
+- "Explicit old-data form": Quartus Prime Pro has none on a true dual-port M20K (26.3 messages 16338, 23309, 23865:
+  old-data mixed-port read-during-write is refused for TDP). The OLD sites use a don't-care array whose writes land one
+  clock late, with forwarding of the pending writes (`snes_a5_tdp`, `OLD=1`). Costs a register stage of address and
+  data per port and two comparators. Both ports writing one word in one clock: B lands (DE10: undefined).
+- The .mif ROMs are a VHDL entity (`snes_a5_init`): the `ram_init_file` attribute takes the generic there; SV cannot
+  attach it from a parameter. An address at or past `numwords` wraps
+  (`mod`); the core never reads there.
+- No `ramstyle` forces F1 into M20K; Quartus picks. `mlab`/`cx4cache` carry `ramstyle "MLAB, no_rw_check"`.
+- `enable` and `cs` ports kept: `cs` low masks `q` to ones and gates the write (the DE10's), `enable` ignored (no site
+  drives it; the DE10's `clocken0` is BYPASS on `spram`, NORMAL on `dpram_dif` but tied high).
+- T09's F6/F7 cores and bench cases are in this commit: they share the files. Until T09 the site check fails on CX4
+  DATA_RAM (no `clock2x`).
+
+Open: whether Quartus Pro takes `ram_init_file` from a generic (T15's fit; retro25's megadrive does it on Quartus Pro
+too, not checked here). The old-data choices rest on reading, not on a core simulation (SPEC 5.3 table).
