@@ -42,3 +42,20 @@ Open: whether the figures should be re-checked against the final (non-preliminar
 - `lint-a5.sh --allow-missing`: (S), (W), (M) pass; file list resolves to 78 SV/V files. Its one ERROR is `rtl/sdram.sv:527` altddio_out (T04). Listed: `de25/rtl/snes_ram_a5.sv` missing (T08; `.vhd` is not checked by lint), the `(1)` initial values of the spec's list (T11/T12), (H) and (P) (no baseline, no fit).
 - `pll-search.py 85.90908 42.95454 21.47727 85.90908` reproduces M 189, N 5, C 22/44/88/22, +0.13 ppm. The IP was not generated and no simulation of `pll.sv` ran (`de25_pll_core` comes from `make-ip.sh`).
 - Deviation: the qsf has no `SNES_Q13`-style DE10 changes; `SNES.qsf`/`SNES.qpf` untouched.
+
+## 2026-12-08 T14a
+
+- Out: `de25/SDRAM-AUDIT.md`; bench `tb/de25/snes_xing.sh` with `tb/de25/xing/`. Acceptance bench: the SA-1's ROM
+  latches are at M8 (10 214 in 2 ms), and a 2-`clk_mem` delay on `dout0` makes 3 672 of them stale.
+- Deviation: the bench is GHDL plus Verilator, not the framework's SystemVerilog-only flow. The core is VHDL, and
+  `sdram.sv` is checked against its VHDL port (`xing/sdram_vis.vhd`) first: identical over 791 986 `clk_mem` cycles.
+- Deviation: bench-only edits to a scratch copy of the RTL. `xing/fix_cases.py` adds `when others => null` to one
+  two-bit case (`CPU.vhd:569`) that GHDL rejects. `xing/probe.py` copies internal signals into a package, because
+  GHDL's external names fail at run time. BRAMs and the SA-1 multiplier are behavioural (`xing/bram_beh.vhd`).
+- Deviation: line numbers are ef6cd9e's (T01's tree, after 3ac236a), not SPEC.md's `S/` numbers.
+- Found: CPU Turbo and SuperFX Turbo each create M8 consumers that normal speed does not have. The SA-1 has M8
+  consumers at normal speed, both its own and the S-CPU's on FastROM. The CX4 is open (`WS1` < 2).
+- Late-ch1's two conditions both hold (minimums: 4 `clk_sys` for (a), 6 `clk_sys` for (b)). With the SA-1, an
+  unpaired ch1 is followed by ch0 one `clk_sys` later.
+- For T04: no falling-edge `ROM_Q` consumer (S-B's M2 question); ch0-write pairs unreachable; S-A2's condition
+  fails (a ch0 read one `clk_sys` after an unpaired ch1 read: SA-1, GSU).
