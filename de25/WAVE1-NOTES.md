@@ -283,3 +283,33 @@ Open: the half-cycle paths into F6/F7 are timed for the first time on the DE25 (
 - Warning 16754 sites moved to module scope under `MISTER_DE25` (DE10 text kept under `ifndef`): `SNES.sv` rom_region, timeout, has_bootrom, last_rst, old_load/old_save/old_clearing (old_ack has no initial value, kept as a plain module reg), `rtl/hps_ext.v` cd_req and the five `*_old` regs, `rtl/savestate_ui.sv` alt. `timeout` (SNES.sv) was not in the spec's list but lint flagged it. `rtl/sdram.sv` was already clean (T04).
 - Left for T12: `SNES.sv:105-106` (pald, pald2, state) go with the `pll_cfg` block; `lint-a5.sh --strict` still reports exactly those two. `snes_de10_same.sh` fails on `SNES.sv` at the port list (token 114: LED_USER vs the framework's emu ports), identical at HEAD; T12 owns it. hps_ext.v, savestate_ui.sv, main.v, sdram.sv pass.
 - Checked T07-T10 products: strict lint reports nothing for de25/ files or the qip list; nets-before-use is covered by the lint file list (78 files). No iverilog/verilator on the host; the equivalence script ran in image de25-tb-iv:diffutils.
+
+## 2026-12-08 T05
+
+MemTest_MiSTer branch `de25-memtest-snesctl` (from 310bba1), commit fad0bdf, not pushed: `rtl/sdram_snes.sv` (this
+branch's `rtl/sdram.sv` at d22e43c verbatim, module renamed, a two-line header), `rtl/tester_snes.sv`, `memtest.sv`,
+`memtest_DE25.qsf` (`MEMTEST_SNESCTL=1`), `de25/core_mhz` (3.2's line), `de25/files_de25.qip`. Simulation in
+`/mnt/source/de25-bench/snesctl-tester/` (SIM.md, `run_all.sh`, about 75 s).
+
+Acceptance: phases A-D clean at model phases 180, 208, 225 and 270 degrees (3 loops, scaled sizes); flagged: an
+injected 1-clock tRCD, a stuck DQ bit, starved rows (D's 16 s pause only), and the model phase below (4000 ps) and
+above (11500 ps) its window. Also: a tRRD fault in the model fails B alone, and the late-ch1 arm clears it.
+`verilator --lint-only -Wall` clean for the tester (TW 14 and 23); `de25/tools/lint-a5.sh --strict`: PASS, nothing in
+the new files.
+
+Deviations:
+- Worktree `/mnt/source/MemTest_MiSTer-snesctl` (the workflow's path), not 2.5's `/mnt/source/wt-memtest-snesctl`.
+- Also touched: `de25/rtl/pll.sv` (four outputs under `MEMTEST_SNESCTL`), `memtest_DE25.sdc` (comment), `README.md`.
+- Download GAP g = a write every g `clk_sys`, as T04's bench. ch1's 16 MB is filled with word writes (16-bit DQM);
+  byte writes come in B and C.
+- B pairs every 4 `clk_sys` (the core's ch1 minimum is 8), and each read+read pair opens a new row in both banks
+  (a ch1 read of another row between write and read-back): with the read-back alone the tRRD pair reopened the row
+  just written, and a dropped ACTIVE went unseen.
+- D's window refresh: one re-read per 8 `clk_sys`, 5 a line (S-CPU refresh as 8-MCLK cycles on a ROM address), an
+  assumption until T18 measures. The count is of refresh-making requests, not of pin commands (observing the pins
+  would keep the SDRAM output registers out of the I/O cells); in simulation it equals the chip's REFRESH count.
+- The injected tRCD is a model fault (an ACTIVE that takes effect a clock late), not a controller mutation.
+- Display: the failed field is D's flags, the refreshes per 64 ms (BCD) and A-C bad bytes (3 hex digits).
+
+Open: no EMRS is tried (T04's finding stands). D's 16 s pause makes a loop about 24 s; A-C get about 40 % of a
+10-minute run.
