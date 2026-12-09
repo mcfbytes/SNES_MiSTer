@@ -33,3 +33,12 @@ CL3 for reference: TCK 6000  TAC 5500  THZ 5500
 Not set by the sheet: lockout behaviour (keep the `NO_TRAS_LOCKOUT` switch and report both).
 
 Open: whether the figures should be re-checked against the final (non-preliminary) sheet; the one in the package is Rev. 0A.
+
+## 2026-12-08 T07
+
+- Files: `SNES_DE25.qpf`, `SNES_DE25.qsf` (from NES's, macros of 4.2, phase-2 macros and the five levers as comments, no `MISTER_LW_EVT`), `de25/files_de25.qip`, `de25/core_mhz` (3.2), `de25/rtl/pll.sv` (NES's wrapper: `por` + `de25_pll_core`, ports `refclk rst outclk_0..3 locked`).
+- `files_de25.qip` is `files.qip` and its three sub-qips flattened, the six VHDL packages first, `-library work` on every VHDL file (all the core's VHDL is `work`). Left out: `rtl/pll.qip`, `rtl/bram.vhd`, `rtl/mlab.vhd`, `rtl/chip/CX4/cx4cache.vhd` (replaced by `de25/rtl/snes_ram_a5.{sv,vhd}`, T08/T09), and the framework's `ram_a5.*`. `SNES.sdc` becomes `SNES_DE25.sdc` (T13). The shared video files are the six NES lists (`video_freak`, `video_mixer`, `video_freezer`, `gamma_corr`, `scandoubler`, `hq2x`).
+- Not yet replaced (T10 owns them, still the DE10 files here): `msu_fifo.v` (dcfifo), `SPC7110_FIFO.vhd`, `SA1MULT.vhd`, `SPC7110_MULDIV.vhd`. T10 must swap them in this qip.
+- `lint-a5.sh --allow-missing`: (S), (W), (M) pass; file list resolves to 78 SV/V files. Its one ERROR is `rtl/sdram.sv:527` altddio_out (T04). Listed: `de25/rtl/snes_ram_a5.sv` missing (T08; `.vhd` is not checked by lint), the `(1)` initial values of the spec's list (T11/T12), (H) and (P) (no baseline, no fit).
+- `pll-search.py 85.90908 42.95454 21.47727 85.90908` reproduces M 189, N 5, C 22/44/88/22, +0.13 ppm. The IP was not generated and no simulation of `pll.sv` ran (`de25_pll_core` comes from `make-ip.sh`).
+- Deviation: the qsf has no `SNES_Q13`-style DE10 changes; `SNES.qsf`/`SNES.qpf` untouched.
