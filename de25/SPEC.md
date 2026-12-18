@@ -8,7 +8,9 @@ figures. **INFERRED** = a reading that no compile, simulation or board run has s
 document does not hold (datasheet values above all).
 
 Paths: `S/` = this checkout (`/mnt/source/SNES_MiSTer-de25`, branch `de25-snes`). `F/` = the framework
-(`/mnt/source/wt-de25-fw`, Template_MiSTer `de25-framework`, head 8b290c9). `N/` = the NES port
+(`/mnt/source/wt-de25-fw`, Template_MiSTer `de25-framework`, head 8b290c9; since revision 3 the route-A framework,
+`/mnt/source/wt-de25-fw-routea`, `de25-framework-routea` 89fc960: `F/` line numbers below are 8b290c9's, and
+`F/docs/DE25-VIDEO-INTERFACE.md` overrides every other `F/` text on clocks). `N/` = the NES port
 (`/mnt/source/wt-nes-de25-ocram`, committed head 7e60020). `P/` = the PSX port (`/mnt/source/wt-psx-casc`, head
 462a228). `B/` = `/mnt/source/de25-bench`. `D10/` = the DE10 reference build of this same commit
 (`/mnt/source/SNES_MiSTer-upstream-build`, read only). The software on the HPS that drives LW and OCRAM is "the host
@@ -23,12 +25,12 @@ of revision 2; nothing here depends on it.
 | D2 | SDRAM keeps the DE10 controller's schedule cycle for cycle. It already has tRCD 2, CL2 and READ+3T capture. No NES-style schedule change. One DE25-only change is held in reserve: a paired ch1 access two slots later (2.5), which no `clk_sys` edge can see. |
 | D3 | A tester that wraps this controller (MemTest_MiSTer, new branch `de25-memtest-snesctl`) sweeps the clock phase on the board, until a failing phase is in hand on each side of the clean span, **before fit 1 (T15)**. Core RTL that does not depend on the phase (T07-T12) proceeds meanwhile. Start value 6747 ps. |
 | D4 | Cart ROM, BS-X memory and WRAM stay in SDRAM chip 0. BSRAM, VRAM, ARAM and every small RAM stay in block RAM. Savestates and MSU-1 data stay in DDRAM. DDRAM2 is not used. |
-| D5 | NTSC image: one IOPLL, `85.909091 42.954545 21.477273 85.909091@6747ps`, +0.13 ppm. No cascade. `CLK_VIDEO` at 0 ps. |
+| D5 | NTSC image: one IOPLL, `85.909091 42.954545 21.477273 85.909091@6747ps`, +0.13 ppm. No cascade. `CLK_VIDEO` at 0 ps. Route A: its reference is `CLK_50M` = BF23, never trimmed; no clock of the core comes from `pll_pix` or V16. |
 | D6 | PAL: no clock mux. A second image from the same RTL with a PAL `de25/core_mhz` (-75.56 ppm). A cart whose region differs from the image runs with the console's own ratios at the image's speed (0.92 % off). |
 | D7 | Link tiers, phase 1: LW pads, OCRAM OSD, OCRAM downloads (GAP 6), every SPI fallback kept. Phase 2: BSRAM saves on an OCRAM mount slot. Mouse, keyboard, status, RTC, MSU control stay on the link. Testing the fallbacks needs a host switch or one SPI-reference build (H8). |
 | D8 | Two-clock RAMs: GSU cache becomes two simple dual-port copies; CX4 data RAM becomes two copies on a 2x clock (`CLK_VIDEO`) with phase enables. Mixed-width RAMs become byte lanes. All benched against Intel's models. |
 | D9 | All coprocessors in one image. Estimate 86 % ALMs, 89 % M20K. A reduced-coprocessor revision is not planned; section 5.5 gives the trigger for one. |
-| D10 | Dropped on this board: run-time PAL retune, SNAC, Miracle Piano/MIDI, SNI, `vsync_adjust`, analog and direct video. |
+| D10 | Dropped on this board: run-time PAL retune, SNAC, Miracle Piano/MIDI, SNI, analog and direct video. `vsync_adjust` returns with route A (3.4). |
 | D11 | Fit 1 constrains the ch0 return path at one `clk_mem` (2.4): a consumer that latches at M8 has no more, on the DE10 either. No DE10-style 23 ns allowance. |
 | D12 | MSU-1 data must stay clear of Linux's `fb0`, which sits on the DE10's MSU base on this board (2.6). The base is the host's word: no RTL change (H5). |
 
@@ -354,6 +356,11 @@ de25/core_mhz:  85.909091 42.954545 21.477273 85.909091@6747ps
 
 - Four outputs: the limit of the core site `IOPLL_X63_Y0_N91` (`F/docs/DE25_PLL.md:56-59`). Nothing is spare.
 - The next best single-PLL set is -135.54 ppm; the cascade gives nothing better. **No cascade.**
+- **Route A** (revision 3, `F/docs/DE25-VIDEO-INTERFACE.md` 1 and 9): the core's `pll` takes `CLK_50M`, which is now
+  BF23 (CLOCK2_50), never trimmed; V16 feeds `pll_pix` alone and is the only pin the Si5332 trims. The counters, the
+  site and 6747 ps are unchanged (`pll-search.py` at 89fc960: M 189, N 5, C 22/44/88/22; `--up` finds nothing closer
+  for NTSC). The qsf moves `pll_pix` to `IOPLL_X106_Y53_N346` and puts `pll_ddr` at `IOPLL_X121_Y6_N846` (bank 6F), not
+  the Template's `IOPLL_X121_Y31_N846` beside the SDRAM pads, which moved the NES build's pad figures by 0.2 ns.
 - Ratios are exact 4:2:1 and every C is even, so `clk_sys` has a 50 % duty for the falling-edge logic (GSU, SPC7110_DEC,
   CEGen).
 - **`CLK_VIDEO` at 0 ps, not -4365 ps.** No rationale for the DE10 phase is recorded. `CLK_VIDEO` only samples
@@ -384,7 +391,8 @@ T19's tester builds set the value.
 | option | PAL error | verdict |
 |---|---|---|
 | second image, one PLL from 50 MHz | -75.56 ppm (0.27 s an hour) | **chosen**: same RTL, same proven PLL site and shape, no new framework piece |
-| second image, cascaded from `pll_pix`: `de25/core_casc: 199 154 1 27 54 108 27@6798ps` (125 steps of 54.39 ps at the 2298.39 MHz VCO) | +1.74 ppm | a one-file swap if the owner wants under 2 ppm; costs the cascade's caveats (jitter into `SDRAM_CLK`, tied to a fixed `pll_pix`; `F/docs/DE25_PLL.md`, caveats 2, 4, 5) |
+| second image, cascaded from `pll_pix`: `de25/core_casc: 199 154 1 27 54 108 27@6798ps` | +1.74 ppm | **refused on route A** (`make-ip.sh` and `sys_top_de25` stop the build): a core clock may not follow V16's trims |
+| second image, cascaded from `pll_up` on BF23: `de25/core_up: 56 1 169 149 1 29 58 116 29@6818ps` (`pll-search.py --up`, 89fc960) | +0.054 ppm | route A's form of the cascade, open to T19 if the owner wants it: a fifth PLL (`pll_up` at an IO96B site, so `pll_audio` moves to an HVIO site, as PSX's fit; it collides with this core's `pll_ddr` site), the cascade's jitter into `SDRAM_CLK`, and the phase step (VCO 2468.64 MHz) re-derived; T19's tester builds would use the same file |
 | second PLL and four `de25_clkmux` | -75.56 ppm | rejected: `make-ip.sh` writes one selector only with `vid_alt_mhz`; no HVIO PLL has been shown with four fabric outputs; clock-control cells near those sites are scarce (`F/docs/DE25_PLL.md:86-88`); `SDRAM_CLK` through a selector has a different pin delay per standard |
 | PAL on the NTSC clock only | +0.92 % speed | what a region mismatch does (below); not enough alone for a DE10-exact PAL |
 | IOPLL reconfiguration with reset | -75.56 ppm, one image | not built by the framework (`gui_en_reconf=false`); the right long-term form, since SNES changes region under reset |
@@ -398,8 +406,10 @@ T19's tester builds set the value.
   +15.9 cents for a PAL cart in the NTSC image (COMPUTED). No RTL forces the constants. The README says so.
 - **Picking the image** is the user's at first (two menu entries). The host Main reloading the other image from the
   header's region is optional (H6).
-- **HDMI** is 60.000 Hz whatever the core does (`F/docs/DE25_PLL.md`, 5.2): NTSC SNES at about 60.1 Hz drops a frame
-  about every 10 s; PAL shows every fifth frame twice unless the host sends 1080p50 timing.
+- **HDMI** (route A): the host sets `pll_pix` per video mode, so `vsync_adjust=1` runs the output at the core's own
+  rate as on the DE10, and `vsync_adjust=2` trims V16 (the Si5332) to follow the core's vsync, falling back to 1 when
+  the chip is absent or faulted (`F/docs/DE25-VIDEO-INTERFACE.md` 5, 6). The trim moves `pll_pix` only: the console's
+  clocks do not change with it. Revision 2's fixed 60.000 Hz output (a dropped frame every 10 s) is gone.
 
 ### 3.4 Dropped or changed on this board
 
@@ -407,7 +417,8 @@ T19's tester builds set the value.
 |---|---|---|
 | PAL clock | `pll_cfg` retune | fixed per image (3.3); `pll_cfg` block stays under `` `ifndef MISTER_DE25 `` |
 | SNAC (`O8`), Miracle Piano (`oB`), `UART31250,MIDI`, SNI (`uart_mode` 6) | user port, UART | hidden and forced off: the shell ties `USER_IN` and the UART idle (`F/sys/de25/sys_top_de25.sv:3107-3116`); with SNAC on, pad 1 would read `7'h7F` (`S/SNES.sv:1138-1165`) |
-| `vsync_adjust`, low latency, direct video, analog out | available | fixed 148.5 MHz pixel clock, three buffers |
+| `vsync_adjust` 0/1/2 | available | available on route A: `pll_pix` per mode, `vsync_adjust=2` by the Si5332's V16 trim (`MISTER_DE25_SI5332`); the core's clocks are on BF23 and never move |
+| direct video, analog out | available | no such output on this board |
 | `MISTER_SMALL_VBUF` (`S/SNES.qsf:57`) | set | no such macro in the framework; not carried |
 | CPU Turbo, SuperFX Turbo, Audio Clock, cheats, savestates, MSU-1, light guns, mouse, multitap | | kept |
 
@@ -876,7 +887,8 @@ owner's.
 
 Task in brackets. "Forced to SPI" means H8's host switch, or the SPI-reference image if the host has none.
 
-1. **Clocks** [T16]. Read `locked`; count `clk_sys` against `CLK_50M`: 21.477273 MHz (21.279762 for the PAL image).
+1. **Clocks** [T16]. Read `locked`; count `clk_sys` against `CLK_50M` (BF23): 21.477273 MHz (21.279762 for the PAL
+   image), and again with `vsync_adjust=2` trimming V16: unchanged.
 2. **SDRAM** [T06, T16]. The tester at the chosen phase, 60 minutes with the board warm (T06 already did this; repeat
    after any controller change).
 3. **First boot** [T16]. A plain LoROM and a plain HiROM cart: Super Mario World, The Legend of Zelda: A Link to the

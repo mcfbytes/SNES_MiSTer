@@ -1,0 +1,83 @@
+# SNES on the DE25: restart on the route-A framework (2026-12-18)
+
+Wave 1 ended at 17e4b3a (de25/WAVE1-NOTES.md) on Template de25-framework 8b290c9. This restart moves the port to
+de25-framework-routea 89fc960 (`/mnt/source/wt-de25-fw-routea`) and checks the spec against route A
+(docs/DE25-VIDEO-INTERFACE.md, which overrides the other DE25 documents on clocks).
+
+## Framework sync (T02's method)
+
+- `sys/` wholesale; `de25/` less this core's `core_mhz`, `files_de25.qip`, `rtl/pll.sv`; `docs/DE25*.md`,
+  `LW_BRIDGE.md`, `OCRAM_MAILBOX.md`; `tb/`. Index blobs equal the framework's except the core files, the
+  24 `sys/` files kept with LF endings (as in 8b290c9's sync), and `tb/fio_tb.sv`, whose `FIO_TB_SNES` arm stays (the
+  framework has not changed that file since 8b290c9).
+- `de25/sdc_disposition` is new and per core (port-check.py reads it): `SNES.sdc|ported as SNES_DE25.sdc`. A
+  later sync must leave it out, like the three core files.
+- `sys/emu_ports.vh`: `CLK_50M` is BF23; `MISTER_DE25_CASC` is refused; `MISTER_DE25_UP` adds `PLL_UPCLK` and
+  `PLL_UPLOCKED`. SNES uses neither, and `SNES.sv` includes the file (port-check (b)).
+- SHELL_CAPS with this qsf's macros: bits 0-4, 7 (pixel-clock page) and 8 (Si5332) = 0x19F, the value the Menu
+  reports and U-Boot accepts since it checks bits 0-4 only.
+- `tb/de25/snes_de10_same.sh` is rebuilt from the framework's new `de10_same.sh` (Rule B, code-keyed control) with
+  its own empty allowlist. The old wrapper's docker re-exec ran the framework's script; fixed.
+- New build checks: `port-check.py --pre` (SDC disposition, emu ports, PLL paths) passes; `--post` and lint-a5's
+  (P) and (T) after a fit run in `build.sh`. `lint-a5.sh --strict --allow-missing` passes. This tree has no
+  `de25/baseline/`: `de25/tools/fetch-baseline.sh` must run before the first build.
+
+## Route A against the spec
+
+Still holds:
+- The core's `pll`: one IOPLL at `IOPLL_X63_Y0_N91` on `CLK_50M`, `de25/core_mhz` unchanged (M 189, N 5,
+  C 22/44/88/22, +0.13 ppm; `pll-search.py` at 89fc960 agrees, and `--up` finds nothing closer). SDRAM_CLK is
+  outclk3 at 6747 ps, the T06 start value. No core clock comes from `pll_pix` or V16, so the core is as accurate as
+  before and no less than on the DE10.
+- No run-time retune of the core's clocks; PAL is a second image (3.3).
+
+Changed, and updated:
+- `CLK_50M` is BF23, never trimmed (spec header, D5, 3.2, 7.2 step 1).
+- PLL sites (`SNES_DE25.qsf`): `pll_pix` at `IOPLL_X106_Y53_N346` (V16's site, lint-a5 (P) requires it);
+  `pll_ddr` at `IOPLL_X121_Y6_N846` in bank 6F, as NES (b3526aa), not the Template's `IOPLL_X121_Y31_N846` beside
+  the SDRAM pads; `pll_audio` `IOPLL_X63_Y0_N0` unchanged. `MISTER_DE25_SI5332=1` added.
+- PAL (3.3): the `pll_pix` cascade option is refused on route A. Its route-A form is `de25/core_up: 56 1 169 149
+  1 29 58 116 29@6818ps`, +0.054 ppm against the DE10's PAL clocks (vs -75.56 ppm for the chosen single PLL). Not
+  adopted: it needs a fifth PLL and moves `pll_audio` to an HVIO site, which collides with this core's `pll_ddr`
+  choice. T19 and the owner decide.
+- `vsync_adjust` returns (D10, 3.3 HDMI, 3.4): `pll_pix` per mode, `vsync_adjust=2` by the V16 trim; the trim
+  moves the pixel clock only.
+
+## Benches (oss-cad-suite; Intel models from `/mnt/source/scratch-snes-t08/intel`, not committed)
+
+| bench | result |
+|---|---|
+| `tb/de25/snes_de10_same.sh` (base ef6cd9e, docker de25-tb-iv:diffutils) | PASSED, 39 checks, 0 deltas |
+| `tb/de25/snes_fio.sh` (the sync's shared files: hps_io, OCRAM, lw_*) | PASS, 8 of 8 runs; REFRESH->ACTIVE 139.68 ns; model violations 0 |
+| `tb/de25/snes_sdram.sh` | PASS: (b) 13,861,156 clk_mem edges, 0 differences; (d) tRRD 18,820 at 11.64 ns, as wave 1; (e)-(g) 0 differences |
+| `tb/de25/snes_ram.sh`, `snes_ram_ghdl.sh` | PASS 20 cases; DE10 netlists differ by `CLK2X` only |
+| `tb/de25/snes_mf.sh` (10^6 a case) | PASS (altsyncram, scfifo, dcfifo, divider netlists; DE10 netlists too) |
+| `tb/de25/snes_xing.sh` | port identical over 791,986 clk_mem; stale latches as wave 1 (S-CPU 3,600, SA-1 3,672 at 2 clk_mem) |
+| `tb/de25/static.sh` | PASS, 9,276 checks |
+| framework `tb/static.sh` (clone of 89fc960 + this `sys/`, `tb/`) | 10,632 checks, 1 failure: `docs/LW_BRIDGE.md:998` wording; the framework at 89fc960 fails it alike |
+| framework `tb/offstate.sh` (same clone) | PASSED, 1,686 checks |
+| framework `tb/de25/de10_same.sh` (same clone) | PASSED, 404 checks, 69 allowlisted deltas |
+
+## T06 testers: reuse
+
+The seven `MTSNES_<ps>_20261208` images (`/mnt/source/de25-bench/snes-sweep`, MemTest `de25-memtest-snesctl`
+fad0bdf on framework 8b290c9) stay valid:
+- Main v0.7.7 runs shells without the pixel-clock page (SHELL_CAPS 0x1F); U-Boot's caps check applies only to
+  `menu.rbf` at boot. Shell version 2 and LW map generation 1 are unchanged at 89fc960; the HPS IO hash
+  (DF9589F2...) is the route-A NES and Menu builds' too.
+- The swept quantity is SDRAM_CLK's phase against `clk_mem`, two outputs of one IOPLL at the same site as this
+  core's; the reference pin does not enter it. Their `pll_ddr` (`IOPLL_X106_Y53_N346`) is not beside the SDRAM pads,
+  as this core's `IOPLL_X121_Y6_N846` is not.
+- One care: in these shells every PLL, the core's included, runs from V16, and they do not walk back a Si5332
+  trim. Load them from a Menu at nominal (after a power-on), not straight after a core that ran `vsync_adjust=2`.
+  Any leftover trim is under 2,036 ppm: under 25 ps at 11.64 ns, less than one 66 ps phase step.
+- The outward builds (if any) stay on fad0bdf, in the `wt-memtest-snes-ph<ps>` form, so the sweep has one shell.
+
+## Builds to queue (none run here)
+
+1. T06 board run first, on the seven existing images (`/mnt/source/de25-bench/snes-sweep/README.md`). Outward
+   builds only after it, up to four, in `wt-memtest-snes-ph<ps>` worktrees at fad0bdf, revision `memtest_DE25`.
+2. T15 fit 1: `/mnt/source/SNES_MiSTer-de25`, branch `de25-snes`, revision `SNES_DE25`, through run-queue.sh
+   (`/mnt/source/SNES_MiSTer-de25:SNES_DE25:snes-fit1`), after `de25/tools/fetch-baseline.sh`. The spec gates it on
+   T06; only `de25/core_mhz`'s phase depends on T06, so a fit at 6747 ps can run first to find fit and legality
+   problems (wave 1's open items 1-3), and a refit takes T06's phase.
