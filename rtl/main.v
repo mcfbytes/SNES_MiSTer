@@ -386,7 +386,12 @@ wire        DLH_BSRAM_WE_N;
 generate
 if (USE_DLH == 1'b1) begin
 
+`ifdef MISTER_DE25
+// Quartus Prime Pro maps a Verilog value to std_logic by position ('U' 0, 'X' 1, '0' 2, '1' 3): 1'b1 became 'X'
+DSP_LHRomMap #(.USE_DSPn(USE_DSPn ? 3 : 2)) DSP_LHRomMap
+`else
 DSP_LHRomMap #(.USE_DSPn(USE_DSPn)) DSP_LHRomMap
+`endif
 (
 	.mclk(MCLK),
 	.rst_n(RESET_N),

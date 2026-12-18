@@ -111,3 +111,14 @@ fad0bdf on framework 8b290c9) stay valid:
   clocks; this multicycle matches it, and only on `rbuf`.
 - Not chosen: registering rd0's mux select on `clk_sys` (closes the case, but moves the download boundary by a
   `clk_mem` from the DE10's), and placement (1.1 ns short against 4.6 ns of fixed I/O cost).
+
+## Fit 3 on the board: DSP-1 missing (Super Mario Kart hangs)
+
+- `DSP_LHRomMap`'s generic `USE_DSPn` is a VHDL `std_logic`. Quartus Prime Pro maps the Verilog value from main.v to
+  it by enumeration position ('U' 0, 'X' 1, '0' 2, '1' 3), so `1'b1` arrived as 'X' (syn.rpt's parameter table:
+  `USE_DSPn ; X`). `DSPn_BLOCK` was not generated: no DSPn instance and no PROG_ROM/DATA_ROM in the RAM summary.
+- Shown on a three-instance Pro test design (A5EB013BB23BE4SCS): `#(.G(1'b1))` gives 'X'; `#(.G(P ? 3 : 2))` gives
+  '1' and '0'; the default gives '1'. main.v now passes `USE_DSPn ? 3 : 2` under `MISTER_DE25`. It is the core's only
+  std_logic generic set from Verilog.
+- The other init-file ROMs were built: CX4 `DATA_ROM` (drom.mif, 434 ALUTs) and BS-X `CH_DATA` (bsx121-124.mif, two
+  copies, 79 and 84 ALUTs), both as logic.
