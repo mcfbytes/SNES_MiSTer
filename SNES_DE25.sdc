@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The SNES core's constraints on the DE25-Nano (de25/SPEC.md 5.4; clocks 3.2): the SDRAM request and ch0 return get
-# no exception (split S-A, M8 consumers in de25/SDRAM-AUDIT.md); nothing may relax rbuf, data_read0_new, dout_buf[0].
+# no exception (split S-A, M8 consumers in de25/SDRAM-AUDIT.md) but rbuf's below; data_read0_new, dout_buf[0] stay 1 T.
 
 proc snes_clk {n what} {
 	set c [get_clocks -nowarn "*|emu|pll|pll_core|de25_pll_core_outclk$n"]
@@ -28,6 +28,14 @@ set snes_ch1 [snes_regs {*|emu|sdram|dout_buf[1][*] *|emu|sdram|word[1]} "ch1 re
 if {[get_collection_size $snes_ch1] > 0 && [get_collection_size $snes_sys] > 0} {
 	set_multicycle_path -from $snes_ch1 -to $snes_sys -start -setup 2
 	set_multicycle_path -from $snes_ch1 -to $snes_sys -start -hold 1
+}
+
+# rbuf (the DQ input register) reaches clk_sys only through the M6-M7 bypass, so an M8 sampler sees dout_buf[0]
+# (de25/ROUTEA-NOTES.md, fit 2); two clk_mem, inside the DE10's set_max_delay 23 (SNES.sdc) on the same path.
+set snes_rbuf [snes_regs {*|emu|sdram|rbuf[*]} "ch0 bypass source"]
+if {[get_collection_size $snes_rbuf] > 0 && [get_collection_size $snes_sys] > 0} {
+	set_multicycle_path -from $snes_rbuf -to $snes_sys -start -setup 2
+	set_multicycle_path -from $snes_rbuf -to $snes_sys -start -hold 1
 }
 
 # CX4 DATA_RAM (F7, snes_a5_x2): sb, fb, qb_raw load only on CLK_VIDEO edges that are clk_sys rises (two periods);

@@ -629,7 +629,7 @@ empty (the pattern of `N/NES_DE25.sdc`).
 | path | DE10 (`S/SNES.sdc`) | DE25 |
 |---|---|---|
 | core to SDRAM request | `set_max_delay 20` (`:15-35`) | **no exception**: 1 `clk_mem`. Multicycle 2 only for launch registers task T14b proves stable |
-| SDRAM to core, ch0 (`rbuf`, `data_read0_new`, `dout_buf[0]`, `word[0]`) | `set_max_delay 23` (`:37-40`) | **no exception**: 1 `clk_mem`, the time an M8 consumer has (2.4). A 2-clock multicycle exists only under S-A2 (on its held source and select), or per consumer, to registers T14a shows never latch before M12: those have 5 clocks from M7 |
+| SDRAM to core, ch0 (`rbuf`, `data_read0_new`, `dout_buf[0]`, `word[0]`) | `set_max_delay 23` (`:37-40`) | **no exception** on `data_read0_new`, `dout_buf[0]`, `word[0]`: 1 `clk_mem`, the time an M8 consumer has (2.4). `rbuf` alone: `-start -setup 2`, `-hold 1` to `clk_sys` (fit 2's ruling, `de25/ROUTEA-NOTES.md`; within the DE10's 23 ns). A 2-clock multicycle on the others exists only under S-A2, or per consumer, to registers T14a shows never latch before M12 |
 | SDRAM to core, ch1 (`dout_buf[1]`, `word[1]`) | the same 23 ns | `set_multicycle_path -start -setup 2`, `-hold 1` to `clk_sys`: it loads at M8 and is first used at M12 (T14a confirms per consumer) |
 | `clk_sys` to `ddram`, `sdram_download_*` | synchronous, 1 `clk_mem` | the same, no exception. Under S-A' only: 2.4's three items |
 | inverted-clock RAMs | asynchronous groups (`:3-12`) | timed; multicycle 2 on the 2x clock only for F7's port B side, whose enables fall every second edge |
@@ -878,7 +878,7 @@ owner's.
 | R11 | Agilex 5 initial values | a register that should start non-zero does not | `.powerup.txt` review at T15; resets where listed |
 | R12 | PAL image phase differs from the start value | PAL tester build fails at 6818 ps | the T06 phase + 108 ps; then two more phases for PAL |
 | R13 | a megafunction replacement differs in a corner | SPC7110 or SA-1 title misbehaves | T10's corners; compare against Intel's model again with the failing operands |
-| R14 | the ch0 return path fails at 1 `clk_mem` for an M8 consumer (SA-1 first) | fit 1 setup failures from `emu|sdram|{dout_buf[0],data_read0_new,rbuf}` into `emu|main|*` | S-A2 (2.4). Never a 2-clock exception on S-A's sources |
+| R14 | the ch0 return path fails at 1 `clk_mem` for an M8 consumer (SA-1 first) | fit 1 setup failures from `emu|sdram|{dout_buf[0],data_read0_new,rbuf}` into `emu|main|*` | S-A2 (2.4). Never a 2-clock exception on S-A's sources but `rbuf`'s (fit 2, `de25/ROUTEA-NOTES.md`) |
 | R15 | a silicon edge of the read window drifts with temperature | T06's warm soak fails at a phase that passed cold; or errors only after long play | the pass rule's 1.5 ns from the edge as seen warm; the cold side is not testable on the bench |
 | R16 | the part does not hold auto-precharge off until tRAS | T03's reading of the sheet; T04's `NO_TRAS_LOCKOUT` count | none cheap: the DE10 schedule depends on it in every access. NES's board pass is the evidence; a READ without auto-precharge plus an explicit PRECHARGE is an S-C-class rewrite |
 | R17 | the host Main cannot force SPI per tier, so the fallbacks go untested | H8 unanswered | the SPI-reference build (T16) |

@@ -81,3 +81,33 @@ fad0bdf on framework 8b290c9) stay valid:
    (`/mnt/source/SNES_MiSTer-de25:SNES_DE25:snes-fit1`), after `de25/tools/fetch-baseline.sh`. The spec gates it on
    T06; only `de25/core_mhz`'s phase depends on T06, so a fit at 6747 ps can run first to find fit and legality
    problems (wave 1's open items 1-3), and a refit takes T06's phase.
+
+## Fits 1 and 2
+
+- Fit 1 (26,263 ALMs) swept every coprocessor: `cart_download` and seven other nets used before their declaration
+  had no driver in Quartus Prime Pro (Warning 16788). 5a30229 declares them first under `MISTER_DE25`.
+- Fit 2 (40,885 ALMs, 87 %, 288 RAM blocks) failed one transfer, `clk_mem` to `clk_sys`: 75 endpoints, worst
+  -1.110 ns (Slow fix4a 0C), every one from `sdram|rbuf[15]` or `rbuf[1]` through the `dout_temp_0` bypass into the
+  S-CPU's and SA-1's 65C816 (PCr, P, A, X, Y, T); data 11.4-12.6 ns. `rbuf` is the DQ pins' input register: its
+  clock-to-output and the crossing into the fabric cost 4.6 ns. The same logic from `dout_buf[0]` and
+  `data_read0_new` passes with +2.76 ns.
+
+### Ruling: `rbuf` to `clk_sys` gets two `clk_mem` (SNES_DE25.sdc)
+
+- Every rd0 and rd1 rises on a `clk_sys` rising edge (SDRAM-AUDIT section 2), so `st_num` reaches 2 only at M2,
+  `data_read` is high M5-M6, and `data_read0_new` (the bypass select) only M6-M7. No `clk_sys` edge of either
+  polarity lies inside M6-M7; at M8 the select is 0 and an M8 sampler reads `dout_buf[0]` (loaded at M7). So in
+  normal operation no `clk_sys` register reads `rbuf` at all. SNI, the third source of `st_num` 1, is held in reset
+  on this board (`SNES.sv`: `.reset(1'b1)`).
+- Bench: a probe on `tb/de25/snes_sdram_tb.sv` arm (d)'s build (DE25 text, PH 6747, 300,437 requests including 31
+  downloads and 15 clears) counted the select high at 0 `clk_sys` rising edges; it was high only in one fixed
+  `clk_mem` phase (a second run of 100,144 requests).
+- The exception, by reading: `sdram_download_en` is a `clk_mem` register, so rd0's mux switches one `clk_mem` after
+  the `clk_sys` edge that ends a download. A ROM read whose strobe rises on that edge is taken one `clk_mem` late, and
+  an M8 consumer (SA-1, CPU Turbo, SuperFX Turbo) then reads `rbuf` through the bypass in one `clk_mem`. At a cart
+  download's end the CPU is held in reset (`RESET_N` returns only at `HVCNT_ATZERO` after `clearing_ram`); at an
+  ssbin (index 0x40) download's end the core runs, but it has read only stale ROM data for the whole download. The
+  DE10 has this case alike, and its SNES.sdc (`set_max_delay 23` from `emu|sdram|*` to `emu|main|*`) gives it two
+  clocks; this multicycle matches it, and only on `rbuf`.
+- Not chosen: registering rd0's mux select on `clk_sys` (closes the case, but moves the download boundary by a
+  `clk_mem` from the DE10's), and placement (1.1 ns short against 4.6 ns of fixed I/O cost).
