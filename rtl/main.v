@@ -85,7 +85,11 @@ module main (
 	output            JOY1_P6,
 	output            JOY2_P6,
 	input             JOY2_P6_in,
+`ifdef MISTER_DE25
 	output     [63:0] SNI_JOY,
+`else
+	output reg [63:0] SNI_JOY,
+`endif
 
 	input      [64:0] EXT_RTC,
 
