@@ -365,6 +365,11 @@ wire [64:0] RTC;
 
 wire [21:0] gamma_bus;
 
+`ifdef MISTER_DE25
+// hps_io reads these: declared above it, or Quartus Prime Pro leaves cart_download undriven (Warnings 16746, 16788)
+wire cart_download = ioctl_download & ((ioctl_index[5:0] == 6'h01) | (ioctl_index[7:0] == 0));
+reg  status0_fall = 0;
+`endif
 hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 (
 	.clk_sys(clk_sys),
@@ -438,7 +443,9 @@ wire [2:0] LHRom_type = status[3:1];
 
 wire code_index = &ioctl_index;
 wire code_download = ioctl_download & code_index;
+`ifndef MISTER_DE25
 wire cart_download = ioctl_download & ((ioctl_index[5:0] == 6'h01) | (ioctl_index[7:0] == 0));
+`endif
 wire spc_download = ioctl_download & ioctl_index[5:0] == 6'h04;
 wire msu_audio_download = ioctl_download & ioctl_index[5:0] == 6'h02;
 wire msu_data_download  = ioctl_download & ioctl_index[5:0] == 6'h03;
@@ -528,7 +535,9 @@ always @(posedge clk_sys) begin
 end
 
 reg osd_btn = 0;
+`ifndef MISTER_DE25
 reg status0_fall = 0;
+`endif
 `ifdef MISTER_DE25
 integer timeout = 0;
 reg     has_bootrom = 0;
@@ -1133,6 +1142,10 @@ assign VGA_SL = {~interlace,~interlace}&sl[1:0];
 wire [2:0] scale = status[11:9];
 wire [2:0] sl = scale ? scale - 1'd1 : 3'd0;
 wire       scandoubler = ~interlace && (scale || forced_scandoubler);
+`ifdef MISTER_DE25
+// video_mixer's ports read LG_T: declared above them, or Quartus Prime Pro leaves it undriven (Warning 16788)
+wire       LG_T = ((GUN_MODE[0]&joy0[6]) | (GUN_MODE[1]&joy1[6])); // always from joysticks
+`endif
 
 video_mixer #(.LINE_LENGTH(520), .GAMMA(1)) video_mixer
 (
@@ -1284,7 +1297,9 @@ ioport port2
 wire       LG_P6_out;
 wire [1:0] LG_DO;
 wire [2:0] LG_TARGET;
+`ifndef MISTER_DE25
 wire       LG_T = ((GUN_MODE[0]&joy0[6]) | (GUN_MODE[1]&joy1[6])); // always from joysticks
+`endif
 
 lightgun lightgun
 (

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // tb/fio_tb.sv's core under FIO_TB_SNES (tb/de25/snes_fio.sh): SNES.sv's download path, as the DE25 build reads it,
 // with rtl/sdram.sv's DE25 form and T04's chip model. The SNES.sv text comes from snes_fio.sh's extracts:
-// snes_fio_dl.vh (the download decode), snes_fio_rst.vh (RESET_N, RESET_REFRESH) and snes_fio_mem.vh (from
-// mem_fill_addr to the sdram instance). The core is held in reset and never reads ROM or WRAM; it has no ioctl_wait.
+// snes_fio_cdl.vh and snes_fio_dl.vh (the download decode), snes_fio_rst.vh (RESET_N, RESET_REFRESH) and
+// snes_fio_mem.vh (from mem_fill_addr to the sdram instance). The core is held in reset and never reads ROM or WRAM;
+// it has no ioctl_wait.
 `timescale 1ns/1ps
 `default_nettype none
 
@@ -70,6 +71,7 @@ wire[16:0] WRAM_ADDR;
 wire       WRAM_CE_N, WRAM_OE_N, WRAM_WE_N;
 wire [7:0] WRAM_Q, WRAM_D;
 
+`include "snes_fio_cdl.vh"
 `include "snes_fio_dl.vh"
 `include "snes_fio_rst.vh"
 `include "snes_fio_mem.vh"

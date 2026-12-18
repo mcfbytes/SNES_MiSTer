@@ -44,6 +44,7 @@ x() {  # NAME START-LINE-REGEX END-LINE-REGEX
 		SNES.sv > "$O/$1.raw"
 	[ -s "$O/$1.raw" ] && tail -1 "$O/$1.raw" | grep -Eq "$3" || { echo "FAIL snes_fio: no $1 in SNES.sv"; exit 1; }
 }
+x cdl '^wire cart_download = ' '^wire cart_download = '   # the first: the DE25 one, above hps_io
 x dl  '^wire code_index = &ioctl_index;' '^wire ssbin_download ='
 x rst '^reg RESET_REFRESH = 0;' '^end$'
 x mem '^reg \[17:0\] mem_fill_addr;' '^assign SDRAM_SNI_Q = sdr_sni_dout\[7:0\];'
@@ -52,7 +53,7 @@ sed -i "s/^\treg \[1:0\] div;\$/\treg [1:0] div = 2'd0;/" "$O/rst.raw"
 grep -q "reg \[1:0\] div = 2'd0;" "$O/rst.raw" || { echo "FAIL snes_fio: RESET_N's div not found"; exit 1; }
 grep -q 'sdram_init_sr' "$O/mem.raw" && grep -q '^sdram sdram' "$O/mem.raw" && grep -q 'dl_idle_rfs' "$O/mem.raw" ||
 	{ echo "FAIL snes_fio: SNES.sv's download path is not as expected"; exit 1; }
-for f in dl rst mem; do iverilog -E -DMISTER_DE25 -o "$O/snes_fio_$f.vh" "$O/$f.raw"; done
+for f in cdl dl rst mem; do iverilog -E -DMISTER_DE25 -o "$O/snes_fio_$f.vh" "$O/$f.raw"; done
 
 # rtl/sdram.sv's DE25 form as Icarus takes it (tb/de25/snes_sdram.sh's rewrite, copies only)
 iverilog -E -DMISTER_DE25 -o "$O/sdram.p0" rtl/sdram.sv

@@ -160,6 +160,13 @@ wire        SS_ROM_OVR;
 wire        SS_ARAM_SEL, SS_DSP_REGS_SEL, SS_SMP_SEL;
 wire        SS_BSRAM_SEL;
 wire        SS_DSPN_REGS_SEL, SS_DSPN_RAM_SEL;
+// and inside generate blocks, where Pro makes a block-local net instead (Warning 16788)
+wire        SS_GSU_SEL;
+wire  [7:0] SS_CX4_DO_REG;
+wire  [7:0] SS_CX4_DO_CACHE;
+wire        SS_CX4_SEL;
+wire        SS_CX4_CACHE_SEL;
+wire        SS_CX4_IDLE;
 `endif
 
 parameter USE_DLH = 1'b1;
@@ -944,15 +951,17 @@ wire        SS_ROM_OVR;
 wire        SS_ARAM_SEL, SS_DSP_REGS_SEL, SS_SMP_SEL;
 wire        SS_BSRAM_SEL;
 wire        SS_DSPN_REGS_SEL, SS_DSPN_RAM_SEL;
-`endif
 wire        SS_GSU_SEL;
 
 wire  [7:0] SS_CX4_DO_REG;
 wire  [7:0] SS_CX4_DO_CACHE;
+`endif
 wire  [7:0] SS_CX4_DI;
+`ifndef MISTER_DE25
 wire        SS_CX4_SEL;
 wire        SS_CX4_CACHE_SEL;
 wire        SS_CX4_IDLE;
+`endif
 assign SS_CX4_DI = SS_CX4_CACHE_SEL ? SS_CX4_DO_CACHE : SS_CX4_DO_REG;
 // Hold the snapshot until the CX4 is idle (only when a CX4 cart is active).
 wire        CX4_SS_OK = ~MAP_ACTIVE[0] | SS_CX4_IDLE;
