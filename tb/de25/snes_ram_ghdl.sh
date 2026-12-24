@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 amf=${1:?usage: tb/de25/snes_ram_ghdl.sh ALTERA_MF_COMPONENTS_VHD LPM_PACK_VHD [BASE]}
 lpm=${2:?usage: tb/de25/snes_ram_ghdl.sh ALTERA_MF_COMPONENTS_VHD LPM_PACK_VHD [BASE]}
-base=${3:-ef6cd9e}
+base=${3:-03fd652}
 export PATH="/mnt/source/tools/oss-cad-suite/bin:$PATH"
 out=$(mktemp -d "${TMPDIR:-/tmp}/snes_ghdl.XXXXXX"); trap 'rm -rf "$out"' EXIT
 G="--std=08 -fsynopsys -frelaxed -Wno-binding -Wno-hide -Wno-shared -Wno-library"
@@ -102,7 +102,10 @@ for top in CX4 "-gaddr_width_a=9 -gaddr_width_b=9 dpram_difclk"; do
 done
 d=$(git diff "$base" -- rtl/chip/CX4/CX4Map.vhd | grep '^[-+][^-+]' || true)
 echo "CX4Map.vhd: text diff"; printf '%s\n' "$d" | sed 's/^/  /'
-extra=$(printf '%s\n' "$d" | grep -v "^+	*CLK2X	*: in std_logic := '0';\|^+	*CLK2X	*=> CLK2X,$" | grep -v '^$' || true)
+# 074a442 wrote ROM_ADDR at equal widths, the same bits
+extra=$(printf '%s\n' "$d" | grep -v "^+	*CLK2X	*: in std_logic := '0';\|^+	*CLK2X	*=> CLK2X,$" |
+	grep -vF -e "-	ROM_ADDR <= CART_ADDR and ROM_MASK(22 downto 0);" \
+		-e "+	ROM_ADDR <= '0' & (CART_ADDR and ROM_MASK(21 downto 0));" | grep -v '^$' || true)
 [ -z "$extra" ] || { echo "FAIL CX4Map.vhd changed beyond the CLK2X port and its pass-through"; rc=1; }
 [ $rc = 0 ] && echo "PASS DE10 and DE25 sets analysed; DE10 netlists differ by the CLK2X input only"
 exit $rc

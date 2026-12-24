@@ -149,3 +149,34 @@ Lessons of the later ports, checked against this core:
 - Nets used before their declaration: the release's synthesis report has no Warning 16788 outside the allowlist. Its five
   16746s (`V224_MODE`, `LG_DO`, `LG_TARGET`, `JOY2_DI`, `ss_status`) carry no initial value, and no width warning
   (24541) names `LG_DO`, `LG_TARGET` or `JOY2_DI` at the ports that drive them, so they kept their widths.
+
+# Upstream merge to 03fd652 (2026-12-24)
+
+A merge of MiSTer-devel/SNES_MiSTer 03fd652 (base c61bfd4). 3ac236a was here as a cherry-pick (ef6cd9e). New: c2b4bae, cd7fd14
+(CX4), bdcd33c (Audio Clock), 4c2b746, 3301e52, 6c1177d (PPU), 03fd652 (RDIO). One conflict, `SNES.sv`'s `old_clearing`
+declaration, kept under `ifndef MISTER_DE25`. No file was added or renamed upstream, so `files_de25.qip`, `SNES_DE25.sdc`,
+`sdc_disposition` and `fwdref16788.allow` stay. `snes_de10_same.sh`'s base is 03fd652 now.
+
+## What it means on this board
+
+- **Audio Clock.** "Real" runs the S-DSP at 32,070 Hz (4.10496 MHz / 128), "Typical" at 32,000 Hz. Both are a fractional clock
+  enable from `clk_sys` (`CEGen.vhd`), not a PLL setting. `clk_sys` comes from BF23, +0.13 ppm, and the V16 trim moves the
+  pixel clock only, so both options are right on the DE25, whatever `vsync_adjust` is. Nothing is guarded. A PAL cart in the
+  NTSC image still runs 0.92 % fast in either setting, with the console's own CPU to APU ratio.
+- **A saved setting changes meaning.** bdcd33c swaps the two values of `status[30]` with no version in `CONF_STR`. A saved 0 was
+  Typical and is Real; a saved 1 was Real and is Typical. The DE10 has the same.
+- **CX4.** The ROM DMA to the CX4's RAM latches one CX4 clock sooner: SDRAM-AUDIT.md section 5.
+- **Download refresh (3ac236a).** `tb/de25/snes_refresh.sh` runs `SNES.sv`'s own text from power-up to the end of the reset, in
+  both builds, with the whole 24.4 ms clear. In the download a REFRESH comes at least every 3.2 us. In the clear there is
+  none, despite the commit's title; the oldest row is 27.5 ms old when it is renewed, against 64 ms. At GAP 4 a word is lost
+  when a write lands on the clock after an idle refresh's request and the next comes 4 clocks later. This build uses GAP 6.
+- **tRCD.** `rtl/sdram.sv` is not in the merge: still ACTIVE to READ or WRITE in 2 clocks (23.28 ns) for every access.
+- **Quartus Prime Pro.** Read against docs/DE25-PORTING-LESSONS.md section 2: no new Verilog net, no `case` without `others`, no
+  unequal widths, no RAM change, and no signed or negative integer on a `NATURAL` operand in the new VHDL.
+
+## Size
+
+- By GHDL and yosys (6-input LUTs, before and after): PPU 6,647 to 6,662, S-CPU 6,431 to 6,429, CX4 7,467 to 7,456. That is no
+  net change; expect the fit within the usual noise of a refit around 45,647 of 46,800 ALMs (the 152b982 build).
+- That build's worst setup slack, +0.019 ns, is on `hdmi_tx_clk`, the shell's HDMI output pins. The release build has the
+  same figure. The core's own clocks had +0.488 ns (`clk_mem`) and +1.032 ns (`clk_sys`).

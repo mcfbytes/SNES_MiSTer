@@ -31,7 +31,7 @@ processes exist only in `CEGen.vhd:25`, `GSU.vhd` (not on ROM data; bench: no st
 | DMA, A-bus or `$2180` (`CPU.vhd:272-288,307-325`, MID 3/LAST 7) | F edge | M16 | M16 | - | reading; bench DMA in every S-CPU program, no stale |
 | SA-1 P65 data, MDR, VBP, DMA (`SA1.vhd:272-300,397-404,537,1021,1108-1118`) | `EN = SA1_EN and CLK_CE` | **M8** | - | - | bench: `8:10214 16:2670 24:29`; `EXTRA0=1` trace identical, `EXTRA0=2`: 3672 stale. **This is the acceptance waveform** |
 | GSU ROMDR, ROM buffer, cache fill (`GSU.vhd:1114-1210`, request `:1238-1262`) | `ROM_ACCESS_CNT = 0` on EN | M16 (CLS 0), M12 (CLS 1) | - | **M8** (14 of 10 404 latches in 2 ms; the rest M12+) | bench CLS 0/1 x Turbo 0/1; `EXTRA0=2` without Turbo: trace identical; with Turbo: 14 stale and the GSU program diverges |
-| CX4 cache fill, DMA, MBR (`CX4.vhd:586-600,641-644,1017-1036,1511`; request `:526-541`) | `CACHE_WAIT_CNT = WS1` on EN (CE about 93 % of `clk_sys`, `CX4Map.vhd:79-85`) | M12 with the reset `WS1 = 3` (`:218`); **M8 or earlier if software writes `WS1` < 2** (`:265`) | - | - | reading only; **not settled** (open issue) |
+| CX4 cache fill, DMA, MBR (`CX4.vhd:586-600,641-644,1017-1036,1511`; request `:526-541`) | `CACHE_WAIT_CNT = WS1` on EN (CE about 93 % of `clk_sys`, `CX4Map.vhd:79-85`) | M12 with the reset `WS1 = 3` (`:218`); **M8 or earlier if software writes `WS1` < 2** (`:265`) | - | - | reading only; settled for the DMA by `xing/cx4_tb.vhd` (section 5) |
 | S-DD1 decoder input (`InputMgr.vhd:69-80`) | `WAIT_ACCESS = 1` after the last `ROM_RD` | M12 | - | - | reading |
 | SPC7110 data ROM (`SPC7110Map.vhd:133-157`, `SPC7110.vhd:500-546`) | `DROM_RDY` two `clk_sys` after `ROM_RD` | M12 | - | - | reading |
 | DSPn, OBC1 (in DLH) | no `ROM_Q` consumer (own BRAM, BSRAM) | - | - | - | reading `DSP_LHRomMap.vhd` |
@@ -55,7 +55,8 @@ identical. The `dout_buf[1]` multicycle (spec 5.4, `-start -setup 2`, use at M12
    any CPU-Turbo-allowed mapper with Turbo on.
 2. SA-1: P65 data input, MDR, VBP and DMA registers (`SA1.vhd:397-404,1021,1108-1118`).
 3. GSU: ROMDR, ROM buffer, cache write data (`GSU.vhd:1114-1210`), with SuperFX Turbo only.
-4. CX4: cache, DMA and MBR (`CX4.vhd:586-644,1036,1511`): **candidate**, unless a CX4 bench shows `WS1` never < 2.
+4. CX4: cache, DMA and MBR (`CX4.vhd:586-644,1036,1511`): since c2b4bae the ROM DMA to its data RAM latches at M8 at the
+   reset `WS1` of 3 (section 5).
 5. Through the core's combinational paths: anything these registers feed is not an endpoint, but `ROM_Q` also
    reaches `WRAM_D`/`din1` (DMA ROM to `$2180`) and BSRAM write data; both are written on F edges >= M12.
 
@@ -145,7 +146,25 @@ Totals: `clk_sys` to `clk_mem` endpoints: `sdram` 186 bits (of which SNI-only 2 
 
 ## 4. What reading leaves open
 
-- CX4 with `WS1` < 2: whether the latch can precede the data (also on the DE10). A CX4 bench is the next step.
+- CX4 with a low `WS1`: the ROM DMA is settled in section 5; the cache fill and MBR at `WS1` < 2 are still by reading.
 - S-DD1, SPC7110, BS-X, Sufami, CX4 were not simulated; their rows are by reading.
 - The GSU's M8 latches under SuperFX Turbo are 14 per 2 ms in this program; which `ROMST` path takes them was not
   isolated.
+
+## 5. The CX4's ROM DMA after upstream c2b4bae (2026-12-24)
+
+`snes_xing.sh` now runs `CX4Map` on the controller port (`xing/cx4_tb.vhd`): 30 DMAs of 192 bytes from ROM to the CX4's RAM
+for each `WS1`, at 30 start phases, then the RAM is compared with the ROM. c2b4bae ends each read one CX4 clock sooner.
+
+| | before (1192964) | merged |
+|---|---|---|
+| `clk_sys` a byte at `WS1` 3 (the reset value) | 5.37 | 4.30 |
+| lowest `WS1` with no wrong byte | 2 | 3 |
+| the same with `dout0` one `clk_mem` late (M8 still met) | 2 | 3 |
+| the same with `dout0` two `clk_mem` late (M8 missed) | 3 | 4 |
+
+- So at `WS1` 3 the DMA is an M8 consumer now, where it was M12. `SNES_DE25.sdc` needs no change: it keeps one `clk_mem`
+  from `dout_buf[0]` and `data_read0_new` to every consumer, and at M8 the `rbuf` bypass is off.
+- At `WS1` 2 the DMA now reads early (2,439 of 5,760 bytes wrong) where it did not before. That is upstream's text on the
+  controller's own timing, the same on the DE10. No game's `WS1` was looked up here.
+- The `$7000-$7BFF` and `$7FC0-$7FEF` mirrors (cd7fd14): 0 wrong reads.

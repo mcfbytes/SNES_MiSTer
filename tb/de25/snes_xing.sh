@@ -1,12 +1,13 @@
 #!/bin/bash
 # T14a: SDRAM crossing audit benches (see de25/SDRAM-AUDIT.md). Usage: snes_xing.sh [SCRATCH] [REV]
-# Port check: rtl/sdram.sv (Verilator) against xing/sdram_vis.vhd (GHDL); then the core-side GHDL matrix.
+# REV must hold upstream's 03fd652 (SCPU's JPIO7_DI). Port check: rtl/sdram.sv (Verilator) against xing/sdram_vis.vhd (GHDL); then the core-side GHDL
+# matrix, and the CX4's ROM DMA at every WS1 (a wrong byte: the RAM differs from the ROM) and its RAM/GPR mirrors.
 set -e
 export PATH=/mnt/source/tools/oss-cad-suite/bin:$PATH
 X=$(cd "$(dirname "$0")/xing" && pwd)
 REPO=$(cd "$X/../../.." && pwd)
 S=${1:-/mnt/source/scratch-snes-xing}
-REV=${2:-ef6cd9e}
+REV=${2:-HEAD}
 F="--std=08 -frelaxed -fsynopsys -Wno-hide -Wno-shared -Wno-elaboration"
 rm -rf "$S"; mkdir -p "$S"; cd "$S"
 git -C "$REPO" archive "$REV" rtl | tar -x
@@ -37,7 +38,8 @@ build() {
 	 $R/chip/SA1/SA1DIV.vhd $R/chip/SA1/SA1.vhd $R/chip/SA1/SA1Map.vhd \
 	 $R/chip/GSU/GSU_PKG.vhd $R/chip/GSU/GSU.vhd $R/chip/GSU/GSUMap.vhd \
 	 $R/chip/DSP/DSPn.vhd $R/chip/DSP/OBC1.vhd $R/chip/SRTC.vhd $R/chip/DSP/DSP_LHRomMap.vhd \
-	 "$X/sdram_vis.vhd" "$X/sdr_chip.vhd" "$X/xing_tb.vhd" && ghdl -e $F xing_tb
+	 $R/chip/CX4/CX4.vhd $R/chip/CX4/CX4Map.vhd \
+	 "$X/sdram_vis.vhd" "$X/sdr_chip.vhd" "$X/xing_tb.vhd" "$X/cx4_tb.vhd" && ghdl -e $F xing_tb && ghdl -e $F cx4_tb
 	local rc=$?; cd ..; return $rc
 }
 for k in $(seq 1 20); do
@@ -53,3 +55,11 @@ for t in 0 1; do for e in 0 2; do run -gMAPPER=3 "-gTURBO='$t'" -gROM_FILE=../ro
 for c in 0 1; do for g in 0 1; do for e in 0 2; do
 	run -gMAPPER=2 "-gGSU_TURBO='$g'" -gROM_FILE=../rom_gsu$c.hex -gEXTRA0=$e | sed "s/^RUN/RUN cls=$c/"
 done; done; done
+
+for e in 0 1 2; do
+	(cd ghdlx; ./cx4_tb -gROM_FILE=../rom_sa10.hex -gEXTRA0=$e --ieee-asserts=disable 2>&1 | grep '^cx4' | sed "s/^/extra0=$e /")
+done > cx4.out
+cat cx4.out
+# WS1 3 is the reset value and must survive one late clk_mem; below 3 the DE10 text reads early too
+[ "$(grep -c '^extra0=[01] cx4 dma WS1=[3-7] wrong 0 of' cx4.out)" = 10 ] && [ "$(grep -c 'mirrors: wrong reads 0$' cx4.out)" = 3 ] &&
+	echo "PASS cx4" || { echo "FAIL cx4"; exit 1; }

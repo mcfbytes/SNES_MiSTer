@@ -49,7 +49,7 @@ use IEEE.NUMERIC_STD.ALL;
 entity dpram_difclk is
 	generic (addr_width_a : integer := 8; data_width_a : integer := 8; addr_width_b : integer := 8;
 		data_width_b : integer := 8; mem_init_file : string := " ");
-	port (clock0 : in std_logic; clock1 : in std_logic;
+	port (clock0 : in std_logic; clock1 : in std_logic; clock2x : in std_logic := '0';
 		address_a : in std_logic_vector(addr_width_a-1 downto 0); data_a : in std_logic_vector(data_width_a-1 downto 0) := (others => '0');
 		enable_a : in std_logic := '1'; wren_a : in std_logic := '0'; q_a : out std_logic_vector(data_width_a-1 downto 0);
 		cs_a : in std_logic := '1';
@@ -106,7 +106,7 @@ end entity;
 architecture beh of dpram_dif is
 begin
 	r : entity work.dpram_difclk generic map(addr_width_a, data_width_a, addr_width_b, data_width_b, mem_init_file)
-		port map(clock, clock, address_a, data_a, enable_a, wren_a, q_a, cs_a, address_b, data_b, enable_b, wren_b, q_b, cs_b);
+		port map(clock, clock, '0', address_a, data_a, enable_a, wren_a, q_a, cs_a, address_b, data_b, enable_b, wren_b, q_b, cs_b);
 end architecture;
 
 library IEEE;
@@ -124,7 +124,7 @@ end entity;
 architecture beh of dpram is
 begin
 	r : entity work.dpram_difclk generic map(addr_width, data_width, addr_width, data_width, mem_init_file)
-		port map(clock, clock, address_a, data_a, enable_a, wren_a, q_a, cs_a, address_b, data_b, enable_b, wren_b, q_b, cs_b);
+		port map(clock, clock, '0', address_a, data_a, enable_a, wren_a, q_a, cs_a, address_b, data_b, enable_b, wren_b, q_b, cs_b);
 end architecture;
 
 library IEEE;
@@ -137,4 +137,22 @@ end entity;
 architecture beh of SA1MULT is
 begin
 	result <= std_logic_vector(signed(dataa) * signed(datab));
+end architecture;
+
+library IEEE;
+use IEEE.STD_LOGIC_1164.ALL;
+use IEEE.NUMERIC_STD.ALL;
+entity cx4cache is
+	port (clock : in std_logic; data : in std_logic_vector(7 downto 0); rdaddress : in std_logic_vector(8 downto 0);
+		wraddress : in std_logic_vector(8 downto 0); wren : in std_logic := '0'; q : out std_logic_vector(7 downto 0));
+end entity;
+architecture beh of cx4cache is
+	type m_t is array(0 to 511) of std_logic_vector(7 downto 0);
+	signal m : m_t := (others => (others => '0'));
+begin
+	process(clock)
+	begin
+		if rising_edge(clock) and wren = '1' then m(to_integer(unsigned(wraddress))) <= data; end if;
+	end process;
+	q <= m(to_integer(unsigned(rdaddress)));
 end architecture;

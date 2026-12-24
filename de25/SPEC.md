@@ -21,7 +21,7 @@ of revision 2; nothing here depends on it.
 
 | # | Decision |
 |---|---|
-| D1 | Base is c61bfd4. This file is the branch's first commit (T00). Cherry-pick upstream 3ac236a (refresh during download) as the first code commit. Merge the other four post-release commits just before the first tagged release. |
+| D1 | Base is c61bfd4. This file is the branch's first commit (T00). Cherry-pick upstream 3ac236a (refresh during download) as the first code commit. Merge the other four post-release commits just before the first tagged release. (Done 2026-12-24, up to 03fd652: ROUTEA-NOTES.md.) |
 | D2 | SDRAM keeps the DE10 controller's schedule cycle for cycle. It already has tRCD 2, CL2 and READ+3T capture. No NES-style schedule change. One DE25-only change is held in reserve: a paired ch1 access two slots later (2.5), which no `clk_sys` edge can see. |
 | D3 | A tester that wraps this controller (MemTest_MiSTer, new branch `de25-memtest-snesctl`) sweeps the clock phase on the board, until a failing phase is in hand on each side of the clean span, **before fit 1 (T15)**. Core RTL that does not depend on the phase (T07-T12) proceeds meanwhile. Start value 6747 ps. |
 | D4 | Cart ROM, BS-X memory and WRAM stay in SDRAM chip 0. BSRAM, VRAM, ARAM and every small RAM stay in block RAM. Savestates and MSU-1 data stay in DDRAM. DDRAM2 is not used. |
@@ -460,7 +460,7 @@ to 0 in their uses. The DE10 string is byte-identical under `` `ifndef ``.
 and the core must keep up. Counted with 3ac236a (INFERRED from `S/SNES.sv` after the pick and `S/rtl/sdram.sv`): write
 strobe at T; ACTIVE at 2 `clk_mem`, WRITE at 4; the refresh request 2 `clk_sys` after the write, REFRESH at 10; the next
 word's ACTIVE at 4 x GAP + 2. At GAP 4 that is 8 clocks after REFRESH (93 ns); at **GAP 6, 16 clocks (186 ns)**. GAP 6
-is chosen for margin over an unverified tRFC. It costs almost no rate: at GAP 6 a ring word's two strobes take 559 ns,
+is chosen for margin over an unverified tRFC. (2026-12-24: it is also needed. At GAP 4, 3ac236a loses the word after a write it held over an idle refresh; 5 and 6 are clean, `tb/de25/snes_refresh.sh`.) It costs almost no rate: at GAP 6 a ring word's two strobes take 559 ns,
 about the 580 ns its clock crossing takes anyway, so a download runs at about 6-7 MB/s either way (INFERRED from
 `F/docs/OCRAM_MAILBOX.md:583-600`). No `ioctl_wait` is added. T12's bench shows it. MSU audio cannot overrun: a sector
 is only asked for with 256 words of room (`S/rtl/chip/MSU1/msu_audio.v:112`).
