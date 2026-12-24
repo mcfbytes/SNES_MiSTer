@@ -1668,11 +1668,6 @@ ddram ddram
 	.DDRAM_WE(DDRAM_WE),
 
 	.cache_rst(~RESET_N),
-`ifdef MISTER_DE25
-	.wraddr(0),
-	.din(0),
-	.we_req(0),
-`endif
 
 	.rdaddr({11'b0011_1111_10, ss_ddr_addr[21:3]}), // Save states at $3F80.0000
 	.dout(ss_ddr_dout),

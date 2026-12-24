@@ -315,8 +315,9 @@ or either edge of the window. So:
 - **`ddram`** (`S/rtl/ddram.sv`) runs on `DDRAM_CLK = clk_mem` (`S/SNES.sv:1372`), under `ddr_axi4`'s 160 MHz limit. Its
   write channel 1 (`wraddr`, `din`, `we_req`) is unconnected at `S/SNES.sv:1393-1421`: tie it to 0 under `MISTER_DE25`.
 - **The shared port.** The core's `DDRAM_*` shares the one F2SDRAM port with the scaler, which is served first.
-  Savestates poll `ddr_busy` and tolerate any wait. `msu_data_store` does not stall a read that arrives while its
-  one-qword prefetch is in flight (`S/rtl/chip/MSU1/msu_data_store.sv:56`), and a DMA from `$2001` drains 8 bytes in
+  Savestates poll `ddr_busy` before a load's first byte only (corrected 2026-12-24: ROUTEA-NOTES.md, "Savestates and
+  MSU-1 data"; `de25/rtl/ddram_a5.sv` is the remedy for them and for MSU data). `msu_data_store`
+  does not stall a read that arrives while its one-qword prefetch is in flight (`S/rtl/chip/MSU1/msu_data_store.sv:56`), and a DMA from `$2001` drains 8 bytes in
   about 3 us (INFERRED). The scaler's own waits reached 3.4 us (Buildroot_MiSTer `docs/de25-memory-interfaces.md`,
   section 2); the core's wait is unmeasured. Task T18 measures it. The remedy, if needed, is a deeper prefetch (a burst
   of N qwords into a small FIFO) under `MISTER_DE25`, not DDRAM2.
