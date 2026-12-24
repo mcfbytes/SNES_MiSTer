@@ -122,3 +122,30 @@ fad0bdf on framework 8b290c9) stay valid:
   std_logic generic set from Verilog.
 - The other init-file ROMs were built: CX4 `DATA_ROM` (drom.mif, 434 ALUTs) and BS-X `CH_DATA` (bsx121-124.mif, two
   copies, 79 and 84 ALUTs), both as logic.
+
+# Framework sync to 152b982 (2026-12-23)
+
+From the released tag de25-snes-20261218 (7ed91c4, framework 89fc960) to Template de25-framework-ddr 152b982. No core RTL,
+clock, qsf macro, SDC, qip or PLL site changes.
+
+- Taken: `sys/`, `de25/`, `docs/`, `tb/`. Kept: `de25/core_mhz`, `files_de25.qip`, `rtl/pll.sv`, `sdc_disposition` and
+  `tb/fio_tb.sv`. The 24 stock `sys/` files the Template has with CRLF stay LF here; their text is the Template's.
+- Preprocessed with this qsf's macros, every `sys/` file reads the framework's tokens. Against 7ed91c4 only two files
+  that the build already read change:
+  - `sys/hps_ocram_master.sv` (4145d9c): while the EVT line or the download ring's mark line is up, a waiting record store
+    or `C_BIND` store gets a turn between the back-to-back re-reads. This build has both lines (`MISTER_OCRAM_FIO`).
+  - `sys/mt32pi.sv` (cc54e6b): listed in `sys.qip`, instantiated nowhere in this core, so no logic.
+- New and off here: `ddr_ll`, `de25_axi_join`, the WORDS block, `MISTER_DE25_DDRAM2*`, `MISTER_OCRAM_FIO_SELS`,
+  `MISTER_LW_KBM_CODES`, the video cascade and the third video rate. The DE10 text of `sys/` is unchanged.
+- `tb/de25/snes_de10_same.sh` takes the framework's fix for a build's leftover `build_id.v`.
+
+Lessons of the later ports, checked against this core:
+
+- SDRAM (NES tRCD, N64 precharge): each ACTIVE has one READ or WRITE with auto precharge, two clocks later, so neither
+  fault can occur. `snes_fio.sh`'s chip model counts 0 violations. The 1-clock tRRD (SPEC 2.3) is as released.
+- Signed integers on `NATURAL` operands (PSX): read by grep, not by the GHDL pass. No `to_integer` takes a `signed`
+  value, and the only subtracted shift counts (`SPC7110_DEC.vhd`, `8 - SHIFT_POS`) are 1 to 8. No site.
+- `std_logic` generics from Verilog: `USE_DSPn` only, already passed as 3 or 2.
+- Nets used before their declaration: the release's synthesis report has no Warning 16788 outside the allowlist. Its five
+  16746s (`V224_MODE`, `LG_DO`, `LG_TARGET`, `JOY2_DI`, `ss_status`) carry no initial value, and no width warning
+  (24541) names `LG_DO`, `LG_TARGET` or `JOY2_DI` at the ports that drive them, so they kept their widths.
