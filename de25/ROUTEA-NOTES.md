@@ -129,7 +129,7 @@ From the released tag de25-snes-20261218 (7ed91c4, framework 89fc960) to Templat
 clock, qsf macro, SDC, qip or PLL site changes.
 
 - Taken: `sys/`, `de25/`, `docs/`, `tb/`. Kept: `de25/core_mhz`, `files_de25.qip`, `rtl/pll.sv`, `sdc_disposition` and
-  `tb/fio_tb.sv`. The 24 stock `sys/` files the Template has with CRLF stay LF here; their text is the Template's.
+  `tb/fio_tb.sv`. The 25 stock `sys/` files the Template has with CRLF stay LF here; their text is the Template's.
 - Preprocessed with this qsf's macros, every `sys/` file reads the framework's tokens. Against 7ed91c4 only two files
   that the build already read change:
   - `sys/hps_ocram_master.sv` (4145d9c): while the EVT line or the download ring's mark line is up, a waiting record store
