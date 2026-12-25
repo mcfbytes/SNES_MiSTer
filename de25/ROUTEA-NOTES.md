@@ -271,3 +271,9 @@ nothing in the file tells.
 2. Do it 20 times, with SD card or network traffic from Linux in 10 of them. Once each with an SA-1, a GSU and a CX4 title.
 3. Load a state made by `de25-snes-20261218`.
 4. A data-streaming MSU-1 title for 30 minutes, once the host's base has moved.
+
+## Framework 206dc07 (not built, not run on a board)
+
+- Same function on the merged framework: no new lane is on. `de25/macro_disposition` lists `MISTER_SMALL_VBUF`.
+- `save_idle` (docs/DE25.md, "Telling the host that a save has changed"): `save_we` in `SNES.sv` is the save RAM's two write
+  enables, registered. A savestate's load, the fill at a game load and the host's own load pass through them too.

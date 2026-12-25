@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What became of each macro of the DE10 project that this build does not set alike (de25/tools/port-check.py).
+#   <MACRO>|not set|<reason>     or     <MACRO>|<other value>|<reason>
+MISTER_SMALL_VBUF|not set|no effect on this board: sys_top_de25 does not read it (docs/DE25.md)

@@ -369,6 +369,7 @@ wire [21:0] gamma_bus;
 // hps_io reads these: declared above it, or Quartus Prime Pro leaves cart_download undriven (Warnings 16746, 16788)
 wire cart_download = ioctl_download & ((ioctl_index[5:0] == 6'h01) | (ioctl_index[7:0] == 0));
 reg  status0_fall = 0;
+reg  save_we = 0;
 `endif
 hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 (
@@ -420,6 +421,9 @@ hps_io #(.CONF_STR(CONF_STR), .WIDE(1)) hps_io
 	.img_mounted(img_mounted),
 	.img_readonly(img_readonly),
 	.img_size(img_size),
+`ifdef MISTER_DE25
+	.save_idle(~save_we),
+`endif
 
 	.uart_mode(uart_mode),
 
@@ -1073,6 +1077,12 @@ dpram_dif #(BSRAM_BITS,8,BSRAM_BITS-1,16) bsram
 	.q_b(sd_buff_din)
 );
 
+`ifdef MISTER_DE25
+// for the host: a write to the save RAM, by either port of it (bsram's wren_a and wren_b)
+always @(posedge clk_sys)
+	save_we <= (clearing_ram ? mem_fill_we : BSRAM_SNI_READY ? BSRAM_SNI_WR : ~BSRAM_CE_N & ~BSRAM_WE_N) | (sd_buff_wr & sd_ack);
+
+`endif
 ////////////////////////////  VIDEO  ////////////////////////////////////
 
 `ifndef MISTER_DE25
