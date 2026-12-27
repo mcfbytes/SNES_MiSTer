@@ -7,7 +7,7 @@
 
 ### T02
 - Deviation: `tb/static.sh` and `tb/offstate.sh` read `Template.sv`, `Template.qsf` and `files.qip` from the repository root and the base `d6324f2` from git; neither exists in this core (SNES.sv, and d6324f2 is not an object here). They cannot run in this tree as it stands.
-  Run instead in `/mnt/source/scratch-snes-t02` (a clone of the framework at 8b290c9 with this tree's `sys/` and `tb/` copied over it; `git status` there showed no difference from the framework): `static.sh` PASSED 10614 checks, 0 failures; `offstate.sh` PASSED 1686 checks, 0 failures (oss-cad-suite iverilog).
+  Run instead in `scratch-snes-t02` (a clone of the framework at 8b290c9 with this tree's `sys/` and `tb/` copied over it; `git status` there showed no difference from the framework): `static.sh` PASSED 10614 checks, 0 failures; `offstate.sh` PASSED 1686 checks, 0 failures (oss-cad-suite iverilog).
 - `diff -rq` of `sys docs tb de25` against the framework: differs only by `de25/SPEC.md` (ours) and framework paths that are untracked there (`tb/out`, `de25/baseline*`, `de25/ip/*` generated dirs) or the three excluded core files (`core_mhz`, `files_de25.qip`, `rtl/pll.sv`; T07 writes this core's own). The tracked `de25/ip/make-ip.sh` was copied.
 - `tb/de25/snes_de10_same.sh`: pathspec gains `':!sys'`, default base ef6cd9e. Run on the current tree: no shared Verilog file differs, PASSED 0 checks. It becomes meaningful once T04/T12 edit `rtl/` and `SNES.sv`.
 - `sys/` also deleted files the framework no longer has (a wholesale replace, as specified).
@@ -161,7 +161,7 @@ and `msu_fifo.v` no longer listed), bench `tb/de25/snes_mf.sh` with `snes_mf_tb.
 Models: Quartus Pro 26.3's `altera_mf.v` and `220model.v` (copied from the image `de25/quartus-pro:26.3.0.114-agilex5`,
 `/opt/altera/ip/altera/ethernet/eth_f/example_project/common/`; the image has no `eda/sim_lib`), not committed.
 Icarus 14 and Verilator 5.053 from oss-cad-suite, yosys 0.69 + ghdl plugin (GHDL 5) to turn the VHDL entities into
-Verilog for Icarus. Run: `tb/de25/snes_mf.sh <altera_mf.v> <220model.v> /mnt/source/SNES_MiSTer-upstream-build/db`.
+Verilog for Icarus. Run: `tb/de25/snes_mf.sh <altera_mf.v> <220model.v> SNES_MiSTer-upstream-build/db`.
 Result, `SNES_MF_N=1000000`, PASS, 5 min:
 - mult: 3,000,432 compares (each entity against `lpm_mult` with its wrapper's generics; 144 corner pairs of
   0, 1, 2, 7FFF, 8000, 8001, FFFF, FFFE, ... plus 10^6 random with corners mixed in): 0 mismatches.
@@ -289,7 +289,7 @@ Open: the half-cycle paths into F6/F7 are timed for the first time on the DE25 (
 MemTest_MiSTer branch `de25-memtest-snesctl` (from 310bba1), commit fad0bdf, not pushed: `rtl/sdram_snes.sv` (this
 branch's `rtl/sdram.sv` at d22e43c verbatim, module renamed, a two-line header), `rtl/tester_snes.sv`, `memtest.sv`,
 `memtest_DE25.qsf` (`MEMTEST_SNESCTL=1`), `de25/core_mhz` (3.2's line), `de25/files_de25.qip`. Simulation in
-`/mnt/source/de25-bench/snesctl-tester/` (SIM.md, `run_all.sh`, about 75 s).
+`de25-bench/snesctl-tester/` (SIM.md, `run_all.sh`, about 75 s).
 
 Acceptance: phases A-D clean at model phases 180, 208, 225 and 270 degrees (3 loops, scaled sizes); flagged: an
 injected 1-clock tRCD, a stuck DQ bit, starved rows (D's 16 s pause only), and the model phase below (4000 ps) and
@@ -298,7 +298,7 @@ above (11500 ps) its window. Also: a tRRD fault in the model fails B alone, and 
 the new files.
 
 Deviations:
-- Worktree `/mnt/source/MemTest_MiSTer-snesctl` (the workflow's path), not 2.5's `/mnt/source/wt-memtest-snesctl`.
+- Worktree `MemTest_MiSTer-snesctl` (the workflow's path), not 2.5's `wt-memtest-snesctl`.
 - Also touched: `de25/rtl/pll.sv` (four outputs under `MEMTEST_SNESCTL`), `memtest_DE25.sdc` (comment), `README.md`.
 - Download GAP g = a write every g `clk_sys`, as T04's bench. ch1's 16 MB is filled with word writes (16-bit DQM);
   byte writes come in B and C.
@@ -400,15 +400,15 @@ critical warnings will say); the request and ch0 return paths are unconstrained 
 ## 2026-12-08 T06 (builds only)
 
 Seven tester builds of MemTest `de25-memtest-snesctl` fad0bdf, one per phase of 2.5's first seven (4365, 5820,
-6747, 7275, 8003, 8730, 9458 ps), worktrees `/mnt/source/wt-memtest-snes-ph<ps>` (`de25/core_mhz` changed only,
+6747, 7275, 8003, 8730, 9458 ps), worktrees `wt-memtest-snes-ph<ps>` (`de25/core_mhz` changed only,
 uncommitted). All rc 0, timing met, HPS IO hash DF9589F2..., every SDRAM pin's registers in the I/O cell, post-fit
 lint-a5 PASS; the fitter applied 6746 ps for 6747 (one step), the others as asked. rbf, json, reports in
-`/mnt/source/de25-bench/snes-sweep/` (RESULTS.md goes to `snesctl-sweep-<date>/` after the board run), with a
+`de25-bench/snes-sweep/` (RESULTS.md goes to `snesctl-sweep-<date>/` after the board run), with a
 README of the board steps (phases 10 minutes each, outward builds, the pass rule, phase B, the warm soak, phase D).
 
 Not done: no board run (the owner's), so no L, U or chosen phase; the up-to-four outward builds wait for the
 board's results. Deviation: MemTest's `de25/tools/build.sh` has no build-slot lock; each build ran inside
-`/mnt/source/de25-bench/snes-slot-build.sh`, which takes the same flock slots (DE25_BUILD_SLOTS default 2).
+`de25-bench/snes-slot-build.sh`, which takes the same flock slots (DE25_BUILD_SLOTS default 2).
 
 ## 2026-12-08 Wave-1 review and summary
 
@@ -456,5 +456,5 @@ Reviewed: every commit after 67ba519 (bd83fb3 .. 98e615c), MemTest `de25-memtest
 **Done:** T00-T05, T07-T14a; T06 builds (7). **Failed:** none. **Owed:** T06 board run, T15 onward.
 **Builds needing approval:** T06's outward phases (up to 4, after the board run); T15 fit 1 (1, a second seed if
 timing misses); T15b (1-2, only if fit 1 fails); T16 0-3, T17 1, T18 1, T19 2-3, T20 1, T21 1.
-**Board runs owed:** T06 (`/mnt/source/de25-bench/snes-sweep/README.md`): the seven rbfs, 10 minutes each, L and U,
+**Board runs owed:** T06 (`de25-bench/snes-sweep/README.md`): the seven rbfs, 10 minutes each, L and U,
 the warm soak; then T16-T21 per 7.2.

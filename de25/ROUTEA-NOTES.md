@@ -1,7 +1,7 @@
 # SNES on the DE25: restart on the route-A framework (2026-12-18)
 
 Wave 1 ended at 17e4b3a (de25/WAVE1-NOTES.md) on Template de25-framework 8b290c9. This restart moves the port to
-de25-framework-routea 89fc960 (`/mnt/source/wt-de25-fw-routea`) and checks the spec against route A
+de25-framework-routea 89fc960 (`wt-de25-fw-routea`) and checks the spec against route A
 (docs/DE25-VIDEO-INTERFACE.md, which overrides the other DE25 documents on clocks).
 
 ## Framework sync (T02's method)
@@ -43,7 +43,7 @@ Changed, and updated:
 - `vsync_adjust` returns (D10, 3.3 HDMI, 3.4): `pll_pix` per mode, `vsync_adjust=2` by the V16 trim; the trim
   moves the pixel clock only.
 
-## Benches (oss-cad-suite; Intel models from `/mnt/source/scratch-snes-t08/intel`, not committed)
+## Benches (oss-cad-suite; Intel models from `scratch-snes-t08/intel`, not committed)
 
 | bench | result |
 |---|---|
@@ -60,7 +60,7 @@ Changed, and updated:
 
 ## T06 testers: reuse
 
-The seven `MTSNES_<ps>_20261208` images (`/mnt/source/de25-bench/snes-sweep`, MemTest `de25-memtest-snesctl`
+The seven `MTSNES_<ps>_20261208` images (`de25-bench/snes-sweep`, MemTest `de25-memtest-snesctl`
 fad0bdf on framework 8b290c9) stay valid:
 - Main v0.7.7 runs shells without the pixel-clock page (SHELL_CAPS 0x1F); U-Boot's caps check applies only to
   `menu.rbf` at boot. Shell version 2 and LW map generation 1 are unchanged at 89fc960; the HPS IO hash
@@ -75,10 +75,10 @@ fad0bdf on framework 8b290c9) stay valid:
 
 ## Builds to queue (none run here)
 
-1. T06 board run first, on the seven existing images (`/mnt/source/de25-bench/snes-sweep/README.md`). Outward
+1. T06 board run first, on the seven existing images (`de25-bench/snes-sweep/README.md`). Outward
    builds only after it, up to four, in `wt-memtest-snes-ph<ps>` worktrees at fad0bdf, revision `memtest_DE25`.
-2. T15 fit 1: `/mnt/source/SNES_MiSTer-de25`, branch `de25-snes`, revision `SNES_DE25`, through run-queue.sh
-   (`/mnt/source/SNES_MiSTer-de25:SNES_DE25:snes-fit1`), after `de25/tools/fetch-baseline.sh`. The spec gates it on
+2. T15 fit 1: `SNES_MiSTer-de25`, branch `de25-snes`, revision `SNES_DE25`, through run-queue.sh
+   (`SNES_MiSTer-de25:SNES_DE25:snes-fit1`), after `de25/tools/fetch-baseline.sh`. The spec gates it on
    T06; only `de25/core_mhz`'s phase depends on T06, so a fit at 6747 ps can run first to find fit and legality
    problems (wave 1's open items 1-3), and a refit takes T06's phase.
 

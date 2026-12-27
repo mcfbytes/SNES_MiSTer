@@ -7,14 +7,14 @@ Labels: **VERIFIED** = read in the source or printed by a tool while writing thi
 figures. **INFERRED** = a reading that no compile, simulation or board run has shown. **UNVERIFIED** = a figure this
 document does not hold (datasheet values above all).
 
-Paths: `S/` = this checkout (`/mnt/source/SNES_MiSTer-de25`, branch `de25-snes`). `F/` = the framework
-(`/mnt/source/wt-de25-fw`, Template_MiSTer `de25-framework`, head 8b290c9; since revision 3 the route-A framework,
-`/mnt/source/wt-de25-fw-routea`, `de25-framework-routea` 89fc960: `F/` line numbers below are 8b290c9's, and
+Paths: `S/` = this checkout (`SNES_MiSTer-de25`, branch `de25-snes`). `F/` = the framework
+(`wt-de25-fw`, Template_MiSTer `de25-framework`, head 8b290c9; since revision 3 the route-A framework,
+`wt-de25-fw-routea`, `de25-framework-routea` 89fc960: `F/` line numbers below are 8b290c9's, and
 `F/docs/DE25-VIDEO-INTERFACE.md` overrides every other `F/` text on clocks). `N/` = the NES port
-(`/mnt/source/wt-nes-de25-ocram`, committed head 7e60020). `P/` = the PSX port (`/mnt/source/wt-psx-casc`, head
-462a228). `B/` = `/mnt/source/de25-bench`. `D10/` = the DE10 reference build of this same commit
-(`/mnt/source/SNES_MiSTer-upstream-build`, read only). The software on the HPS that drives LW and OCRAM is "the host
-Main". `BR/` = `/mnt/source/Buildroot_MiSTer`. A parallel N64 design (`/mnt/source/N64_MiSTer/de25/SPEC.md`) exists as
+(`wt-nes-de25-ocram`, committed head 7e60020). `P/` = the PSX port (`wt-psx-casc`, head
+462a228). `B/` = `de25-bench`. `D10/` = the DE10 reference build of this same commit
+(`SNES_MiSTer-upstream-build`, read only). The software on the HPS that drives LW and OCRAM is "the host
+Main". `BR/` = `Buildroot_MiSTer`. A parallel N64 design (`N64_MiSTer/de25/SPEC.md`) exists as
 of revision 2; nothing here depends on it.
 
 ## 0. Decisions at a glance
@@ -61,7 +61,7 @@ Quartus 17 fit of the same commit, so every DE25 figure can be set against a DE1
   `DSP.vhd` and one OSD string, with no resource effect (INFERRED from the diffs' size), so they merge cleanly after
   bring-up and before the tag. The release then equals origin/master at 3ac236a plus the port.
 
-**Not in scope.** New accuracy work; anything in the other `/mnt/source/SNES_MiSTer-*` checkouts; the host Main; a
+**Not in scope.** New accuracy work; anything in the other `SNES_MiSTer-*` checkouts; the host Main; a
 framework change (section 6 lists none as required).
 
 ## 2. Memory
@@ -257,7 +257,7 @@ at 208 degrees (2.2). Neither shows this controller's pin registers, two ACTIVEs
 or either edge of the window. So:
 
 - **Tester.** MemTest_MiSTer branch `de25-memtest-snesctl` from `de25-memtest-nesctl` (310bba1), worktree
-  `/mnt/source/wt-memtest-snesctl`. `rtl/sdram_snes.sv` is task T04's `rtl/sdram.sv` verbatim. `rtl/tester_snes.sv`
+  `wt-memtest-snesctl`. `rtl/sdram_snes.sv` is task T04's `rtl/sdram.sv` verbatim. `rtl/tester_snes.sv`
   launches requests from `clk_sys` registers, as the core does. `de25/core_mhz` is the core's four-output line.
 - **Traffic.**
   - A: download-shaped fill of chip 0's 32 MB with 3ac236a's write-then-refresh cadence at GAP 4 and GAP 6, then verify.
@@ -399,7 +399,7 @@ T19's tester builds set the value.
 | IOPLL reconfiguration with reset | -75.56 ppm, one image | not built by the framework (`gui_en_reconf=false`); the right long-term form, since SNES changes region under reset |
 
 - **Both images build from one tree.** The PAL image is a one-commit branch `de25-snes-pal` (worktree
-  `/mnt/source/SNES_MiSTer-de25-pal`) that changes `de25/core_mhz` and the project name (`SNES_PAL_DE25`). No RTL
+  `SNES_MiSTer-de25-pal`) that changes `de25/core_mhz` and the project name (`SNES_PAL_DE25`). No RTL
   differs. The two builds can share the two build slots.
 - **Region mismatch** (a PAL cart in the NTSC image, or the reverse, or the OSD's Video Region override): the `PAL`
   register still selects line counts, `MCLK_PAL_FREQ` in CEGen and MSU's `clk_rate` (`S/SNES.sv:1321`), exactly as on
@@ -665,8 +665,8 @@ those three. BSRAM stays 256 KB in both: halving it would save 64 M20K but is a 
 
 Model tier: **S** = sonnet (mechanical), **O** = opus (RTL, verification). **Build** = a Quartus run: owner approval
 each time, through `de25/tools/build.sh` and its two build slots (never more than two at once on this machine;
-`/mnt/source/de25-bench/run-queue.sh`). **Board** = the bench DE25 (ask first). Simulators: Icarus Verilog and
-Verilator in `/mnt/source/tools/oss-cad-suite`, GHDL at `/usr/bin/ghdl`. Intel's `altera_mf.v` and `220model.v` are
+`de25-bench/run-queue.sh`). **Board** = the bench DE25 (ask first). Simulators: Icarus Verilog and
+Verilator in `tools/oss-cad-suite`, GHDL at `/usr/bin/ghdl`. Intel's `altera_mf.v` and `220model.v` are
 passed by path and never committed. Nothing is pushed or released without the owner.
 
 Every task ends with `de25/tools/lint-a5.sh` clean for the files it touched, and with the DE10 text unchanged outside
@@ -769,7 +769,7 @@ flags an injected 1-clock tRCD, a stuck DQ bit, a starved row, and a model phase
 side; `lint-a5.sh --strict` clean.
 
 **T06 Tester sweep.** Builds: seven (2.5's first seven phases), then up to four more outward, from worktrees
-`/mnt/source/wt-memtest-snes-ph<ps>`, two at a time, one approval each. Board: 10 minutes a phase; then the warm soak
+`wt-memtest-snes-ph<ps>`, two at a time, one approval each. Board: 10 minutes a phase; then the warm soak
 of 2.5 (60 minutes at the chosen phase, 10 minutes next to each edge); screenshots as `B/nesctl-sweep-20261207/`. 180
 and 225 degrees are measured here with this controller, not taken from NES's runs. Out:
 `B/snesctl-sweep-<date>/RESULTS.md` with L, U, which edge moved warm, and the phase for `de25/core_mhz`. Accept: 2.5's
